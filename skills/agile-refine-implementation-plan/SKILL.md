@@ -15,10 +15,8 @@ Story Refinement 完了後、Story の sub-issue として Implementation Plan I
 
 ## When to Use
 
-- Story Refinement が完了し、Implementation Plan 作成パスと判定された Story の Implementation Plan を作るとき
-- 既存 Implementation Plan Issue を見直すとき (再 Refinement)
-- `/agile-refine-implementation-plan` で手動実行
-- `/agile-refine-story` の Step 10 から案内されたとき
+- Story Refinement 完了後、Implementation Plan 作成パスと判定された Story の Implementation Plan を作る / 既存 Implementation Plan を再 Refinement する
+- `/agile-refine-story` の次スキル案内ステップから誘導されたとき、または `/agile-refine-implementation-plan` で手動実行
 
 ## When NOT to Use
 
@@ -38,22 +36,22 @@ Story Refinement 完了後、Story の sub-issue として Implementation Plan I
 
 ```mermaid
 flowchart TB
-  gate["1.0. 親 Story Status\nHard gate"]
-  check["1.1. 副チェック\n(Implementation Plan 必要性再判定)"]
-  read["2. Story 読み込み\n+ 既存実装探索"]
-  seq["3. 技術詳細\nシーケンス図"]
-  api["4. API 仕様詳細"]
-  model["5. データモデル"]
-  ui["6. 画面詳細仕様"]
-  log["7. ロギング実装"]
-  test["8. テスト戦略"]
-  task["9. Task 分解計画"]
-  cross["10. 横断的判断"]
-  exclude["11. 意図的に\n扱わないこと"]
-  score["12. 8点スコアリング"]
-  review["13. Three Amigos\n(Dev + PdO + QA)"]
-  create["14. Implementation Plan Issue 起票\n/agile-create-issue 委譲"]
-  next["15. 次スキル案内"]
+  gate["1. 親 Story Status\nHard gate"]
+  check["2. 副チェック\n(Implementation Plan 必要性再判定)"]
+  read["3. Story 読み込み\n+ 既存実装探索"]
+  seq["4. 技術詳細\nシーケンス図"]
+  api["5. API 仕様詳細"]
+  model["6. データモデル"]
+  ui["7. 画面詳細仕様"]
+  log["8. ロギング実装"]
+  test["9. テスト戦略"]
+  task["10. Task 分解計画"]
+  cross["11. 横断的判断"]
+  exclude["12. 意図的に\n扱わないこと"]
+  score["13. 品質スコアリング\n(8 点)"]
+  review["14. Three Amigos\n(Dev + PdO + QA)"]
+  create["15. Implementation Plan Issue 起票\n/agile-create-issue 委譲"]
+  next["16. 次スキル案内"]
 
   gate --> check --> read --> seq --> api --> model --> ui --> log --> test --> task --> cross --> exclude --> score --> review --> create --> next
 ```
@@ -62,44 +60,29 @@ flowchart TB
 
 ## Step 1: 親 Story Status の Hard gate
 
-Implementation Plan の起票は **親 Story が Refinement 完了 (`Ready` 以降) であることが前提**。Refinement 未完了の Story から Plan を作ると、Sprint View に「親 Story 不在 / Refinement 未完の swimlane」が並ぶことになる。これを起票の入口で防ぐ。
+Implementation Plan の起票は **親 Story が Refinement 完了 (`Ready` 以降) であることが前提**。本スキルは 3 つの適用モードのうち **Hard gate** (`Ready` 未満なら中断が既定) を適用する。
 
-`issue_read` で対象 Story の現在 Project Status を取得し、判定:
+判定表 (完全版、`Awaiting sprint review` / `Done` の起票拒否文言含む)・Status 取得コマンド・中断時 `AskUserQuestion` の選択肢は `docs/agile-workflow/operations.md`「Plan / Task 起票の前提条件 (親 Story Status Gate)」を参照。
 
-| 親 Story Status | 動作 |
-|---|---|
-| `Ready` / `In Coding Progress` / `In Code Review` | Step 2 へ進む |
-| `In Planning` / `In Plan Refinement` / `In Plan Review` | **中断**。`AskUserQuestion` でユーザーに次の動きを確認 (下記) |
-| `Awaiting sprint review` | **起票拒否**。受け入れ確認中の Story に新 Plan を追加するのは設計上 NG。「先に `/agile-sprint-review` を実行して Story を Done または In Coding Progress に確定してから再度起票してください」と案内して中断 |
-| `Done` | **起票拒否**。Done = 確定済みの Story には別 Story を立てる。「`Done` の Story には新規 Plan を起票できません」と案内して中断 |
-| Project に未追加 / Status 未設定 | エラーを案内して中断 (Project への手動追加 or `agile-setup-project` 再実行を促す) |
+本スキル固有の動き:
 
-中断時の `AskUserQuestion`:
-
-| 選択肢 | 動作 |
-|---|---|
-| Story Refinement を完了させる (Recommended) | `/agile-refine-story` を案内して終了。Refinement 完了後に本スキルを再実行 |
-| それでも Plan を作成 | 緊急対応の例外。「Sprint Board に親 Story 不在の Plan が並ぶリスクがある」を明示してから Step 2 へ続行 |
-
-> Story の現在 Status は `bash ~/.claude/skills/agile-update-skills/scripts/update-issue-status.sh` を呼ぶための前段として、`gh project item-list <NUMBER> --owner <ORG> --format json | jq` で取得する。複数アプリ運用時は `[app-name]` で対象 JSON を切り替える。
+- `Ready` / `In Coding Progress` / `In Code Review` → Step 2 へ進む
+- `Ready` 未満 (`In Planning` / `In Plan Refinement` / `In Plan Review`) は中断が既定。ユーザーが `AskUserQuestion` で「それでも Plan を作成」(緊急対応の例外) を明示的に選んだ場合のみ Step 2 へ続行
 
 ---
 
 ## Step 2: 副チェック (Implementation Plan 必要性再判定)
 
-Step 1 を通過した (Story が `Ready` 以降) 前提で、本当に Implementation Plan が必要かを再判定する。`docs/agile-workflow/concepts/implementation-plan.md` の判定フローを適用する。
+Step 1 を通過した (Story が `Ready` 以降) 前提で、本当に Implementation Plan が必要かを再判定する。判定フロー・閾値テーブル・team-context preset 補正は `docs/agile-workflow/concepts/implementation-plan.md`「Implementation Plan 必要性の判定基準」「判定は 3 箇所で実施」を参照 (本スキルの副チェックステップは、過剰な Implementation Plan 作成を防ぐ役割)。
 
-**判定基準** (team-context.json preset 補正適用):
+本スキル固有の分岐:
 
-- `nature:chaotic` → Implementation Plan 不要、軽量フロー継続を案内
-- `nature:experimental` → Implementation Plan 必須、続行
-- `nature:implementable` で「想定 Task 1-2 個 + 横断判断なし + アーキ選択肢 1 つ」→ 軽量パス推奨
-- それ以外 → Implementation Plan 作成パス、続行
+- `nature:chaotic` → Implementation Plan 不要、軽量フロー継続を案内して終了
+- 軽量パスの可能性が高い場合は確認する:
+  > 「この Story なら Implementation Plan を作らず直接 Task 起票で十分そうです。それでも Implementation Plan を作りますか?」
 
-**軽量パスの可能性が高い場合**:
-> 「この Story なら Implementation Plan を作らず直接 Task 起票で十分そうです。それでも Implementation Plan を作りますか?」
-
-ユーザーが「作る」と言えば続行、「不要」と言えば `/agile-decompose-task-from-implementation-plan` (Story 入力モード) を案内して終了。
+  「作る」なら続行、「不要」なら `/agile-decompose-task-from-implementation-plan` (Story 入力モード) を案内して終了
+- それ以外 → Implementation Plan 作成パス、Step 3 へ
 
 ---
 
@@ -148,34 +131,13 @@ Story の概念フロー図を基に、**実装視点のシーケンス図** を
 
 ## Step 5: API 仕様詳細
 
-シーケンス図で列挙した API 呼び出しすべてについて、具体的な仕様を決める。
-
-各エンドポイントについて以下を記述:
-
-| 項目 | 内容 |
-|------|------|
-| エンドポイント | URL パス |
-| メソッド | GET / POST / PUT / DELETE / PATCH |
-| リクエスト | ヘッダ・パラメータ・body スキーマ |
-| レスポンス | 成功時 body スキーマ |
-| 認証・認可 | 認証方式 (Bearer Token / Cookie 等)、必要なスコープ |
-| バリデーション | 入力検証ルール |
-| エラーレスポンス | エラーコード一覧 + body スキーマ |
-
-OpenAPI 形式で書いてもよい。
+シーケンス図で列挙した API 呼び出しすべてについて、具体的な仕様を決める。各エンドポイントにつき、エンドポイント / メソッド / リクエスト (ヘッダ・パラメータ・body スキーマ) / レスポンス / 認証・認可 / バリデーション / エラーレスポンス (エラーコード一覧 + body スキーマ) を漏れなく記述する。OpenAPI 形式で書いてもよい。
 
 ---
 
 ## Step 6: データモデル
 
-新規エンティティの追加・既存エンティティの拡張がある場合、データモデルを定義する。
-
-**選択肢**:
-- **ER 図** (Mermaid `erDiagram`): エンティティ間の関係を可視化
-- **型定義** (TypeScript / Schema): 構造を具体化
-- **DB スキーマ** (CREATE TABLE 相当): RDB の場合
-
-新規データが不要な場合はこの Step をスキップし「該当なし」と明記。
+新規エンティティの追加・既存エンティティの拡張がある場合、ER 図 (Mermaid `erDiagram`)・型定義 (TypeScript / Schema)・DB スキーマなど、対象に適した形式でデータモデルを定義する。新規データが不要な場合はこの Step をスキップし「該当なし」と明記。
 
 ---
 
@@ -219,15 +181,7 @@ Story の Outcome Done テーブル「観測手段」欄と整合する形で、
 
 ## Step 9: テスト戦略
 
-ユニット / 統合 / E2E の配分と方針を決める。テストピラミッドに従い、ユニットを厚く、E2E を薄く。
-
-| 種別 | 範囲 | モック方針 | 配分目安 |
-|------|------|-----------|---------|
-| ユニット | 関数・クラス単位、ビジネスロジック | 外部依存はすべてモック | 70-80% |
-| 統合 | 複数モジュール、DB アクセス | 外部 SaaS のみモック | 15-25% |
-| E2E | ユーザー操作シナリオ全体 | できる限りモックなし | 5-10% |
-
-具体的なテストツール (Jest / Vitest / Playwright 等) も明記。
+ユニット / 統合 / E2E の配分と方針を決める。テストピラミッドに従い、ユニットを厚く、E2E を薄く。種別ごとに範囲・モック方針・配分目安を明示し、具体的なテストツール (Jest / Vitest / Playwright 等) も明記する。
 
 ---
 
@@ -235,36 +189,7 @@ Story の Outcome Done テーブル「観測手段」欄と整合する形で、
 
 実装単位の PR (Task) に分解する。これは後段 `/agile-decompose-task-from-implementation-plan` の **入力になる重要な成果物**。
 
-**粒度の基本ルール**（全パターン共通）:
-- 1 Task = 1 PR
-- 半日〜2日で完了するサイズ
-- 10 個超えたら Story 自体を分割すべき兆候、`/agile-create-stories` に戻す
-
-**Task 数の目安と分割の切り口は team-context.json の「タスク分割単位」に従う**。`~/.claude/skills/references/team-context.json`（または利用先プロジェクトの `.claude/skills/references/team-context.json`）を読み込んで以下を取得する:
-
-- `機能実装の分割パターン`: `USE_CASE` / `LAYER` / `COMPONENT` / `VERTICAL_SLICE` / `CUSTOM`
-- `基盤・インフラ系改修の扱い`: `INLINE` / `SEPARATE_PR` / `N_A`
-- `Task 1 個 = 何か（人間語）`: 自由記述例
-
-team-context.json が未配置の場合は **軽量プリセット相当の `USE_CASE` + `INLINE`** をデフォルトとして仮定し、その旨を Implementation Plan に注記する。
-
-### 分割パターン別ガイダンス
-
-| 分割パターン | 1 Story あたりの Task 数目安 | 典型的な切り方 |
-|---|---|---|
-| `USE_CASE` | 3-6 個 | ユースケース単位で BE+FE を 1 PR にまとめる。1 Task = 1 ユースケース完成 |
-| `LAYER` | 4-8 個 | BE / FE / Mobile / Infra のレイヤごとに分割。リポジトリ越境の依存に注意 |
-| `COMPONENT` | 3-7 個 | サービス / モジュール / コンポーネント単位。`UserService` 追加、`OrderRepository` 改修など |
-| `VERTICAL_SLICE` | 5-10 個 | 機能の小スライス（バリデーション層、エラーハンドリング、UI 1 状態など）を BE+FE 横断で |
-| `CUSTOM` | チーム判断 | 「Task 1 個 = 何か」欄を踏襲。team-context の自由記述例を引用する |
-
-### Infra 系改修の扱い
-
-`基盤・インフラ系改修の扱い` の設定に従う:
-
-- `INLINE`: Infra 改修が必要でも機能 Task に統合する。Task 一覧に独立した Infra Task を作らない
-- `SEPARATE_PR`: DB migration / Terraform / IAM の変更があれば **独立した Task** として切り出す（タイトル prefix `[Infra]` / `[Migration]` 推奨）
-- `N_A`: Infra 改修が発生しない前提。Implementation Plan 内で Infra に触れる必要が出たら Story を見直すサイン
+粒度の基本ルール (1 Task = 1 PR / 半日〜2日 / 10 個超は Story 分割のサイン)、team-context.json「タスク分割単位」の読み込み項目、分割パターン別ガイダンス (`USE_CASE` / `LAYER` / `COMPONENT` / `VERTICAL_SLICE` / `CUSTOM` の Task 数目安・切り方・prefix 規約)、基盤・インフラ系改修の扱い (`INLINE` / `SEPARATE_PR` / `N_A`)、未配置時のデフォルトは `docs/agile-workflow/operations.md`「Task の粒度（1 PR 単位の定義）とタスク分割設定」を参照。取得した分割パターンに沿って Task を切る。
 
 ### Task 一覧の形式
 
@@ -276,19 +201,7 @@ team-context.json が未配置の場合は **軽量プリセット相当の `USE
 | 4 | [Test] E2E シナリオ | apps/e2e/*.spec.ts | #2, #3 | 1 |
 | 5 | [Telemetry] 観測イベント | apps/api/src/metrics/* | #2, #3 | 1 |
 
-Task タイトルの prefix（`[BE]` / `[FE]` / `[Schema]` / `[Migration]` / `[Telemetry]` 等）は分割パターンによって意味が変わる。`USE_CASE` なら prefix なしのユースケース名でも OK。`LAYER` なら prefix は必須。
-
 **依存グラフ**: Mermaid `flowchart` で依存関係を可視化。循環なし。
-
-```mermaid
-flowchart LR
-    T1["#1 Schema"] --> T2["#2 BE"]
-    T1 --> T3["#3 FE"]
-    T2 --> T4["#4 E2E"]
-    T3 --> T4
-    T2 --> T5["#5 Telemetry"]
-    T3 --> T5
-```
 
 ---
 
@@ -340,71 +253,17 @@ Implementation Plan Issue を起票する **前に**、以下の 8 点スコア�
 
 ## Step 14: Three Amigos レビュー (Dev + PdO + QA)
 
-**3 つのサブエージェントを並列起動** し、Implementation Plan を多角的に検査する。
+**3 つのサブエージェントを並列起動** し、Implementation Plan を多角的に検査する。orchestration 細則 (同一メッセージ内並列起動 / 1 subagent 1 視点 / 結果マージ禁止・視点別提示 / 再検査は未解消視点のみ) とプロンプト雛形は `docs/agile-workflow/concepts/three-amigos.md`「並列サブエージェント orchestration 規約」に従う。
 
-### Sub-agent A: Dev 視点 (メイン責務)
+**MANDATORY**: サブエージェント起動前に `references/three-amigos-prompts.md` を Read し、記載の 3 プロンプトをそのまま使う (Do NOT Load: 本 Step より前にこのファイルを読み込まない)。
 
-```
-あなたは Dev リード視点で Implementation Plan を検査します。
-実装可能性、API 設計の妥当性、データモデルの整合、テスト戦略の網羅性、Task 分解の合理性を見てください。
+| Sub-agent | 視点 | 検査観点 |
+|---|---|---|
+| A | Dev (メイン責務) | 実装戦略の技術的妥当性 / API 設計 / データモデル整合 / テスト戦略 / Task 分解の粒度・依存 / 横断的判断の漏れ |
+| B | PdO | Story の Outcome 実現性 / 受入基準カバレッジ / ビジネスルール反映 / VISION の Not-to-do との矛盾 |
+| C | QA | テスト配分の妥当性 / Task 完了条件の Yes/No 判定可能性 / エラーケース網羅 / ロギングの Outcome 観測十分性 |
 
-検査観点:
-1. 実装戦略は技術的に妥当か (アーキ選択、ライブラリ選定)
-2. API 設計は RESTful / RPC 原則に準拠しているか
-3. データモデルは正規化されているか、関係が適切か
-4. テスト戦略はテストピラミッドに沿っているか
-5. Task 分解は 1 PR = 半日〜2日の粒度に収まるか、team-context の分割パターン（USE_CASE / LAYER / COMPONENT / VERTICAL_SLICE）に沿っているか、依存関係に循環がないか
-6. 横断的判断 (セキュリティ・パフォーマンス) に重要な漏れがないか
-
-各観点の判定 (OK / 要確認 / NG) と根拠を返してください。
-```
-
-### Sub-agent B: PdO 視点
-
-```
-あなたは PdO 視点で Implementation Plan を検査します。
-Implementation Plan が Story の Outcome 仮説・受入基準・ビジネスルールを逸脱していないかを見てください。
-
-検査観点:
-1. Implementation Plan の実装内容が Story の Outcome を実現できるか
-2. 受入基準が Implementation Plan で漏れなくカバーされているか
-3. ビジネスルールが Implementation Plan の API 仕様・データモデルに反映されているか
-4. Not-to-do リストや「意図的に扱わないこと」が VISION の Not-to-do と矛盾しないか
-
-各観点の判定と根拠を返してください。
-```
-
-### Sub-agent C: QA 視点
-
-```
-あなたは QA 視点で Implementation Plan を検査します。
-テスト戦略の網羅性、テスト容易性、観測可能性を見てください。
-
-検査観点:
-1. テスト戦略の配分は妥当か (ユニット中心、E2E 最小)
-2. 各 Task の完了条件が Yes/No 判定可能か
-3. エラーケースのテストが網羅されているか
-4. ロギング実装は Outcome 観測に十分か
-
-各観点の判定と根拠を返してください。
-```
-
-### 結果統合
-
-3 サブエージェントの結果が出揃ったら、**視点を混ぜずに分けて** ユーザーに提示する:
-
-```
-[Dev 視点レビュー]
-- (各観点の判定と理由)
-
-[PdO 視点レビュー]
-- (各観点の判定と理由)
-
-[QA 視点レビュー]
-- (各観点の判定と理由)
-```
-
-要確認 / NG の項目があれば対話で解消。修正後は該当視点だけ再起動。
+要確認 / NG の項目があれば対話で解消し、修正後は該当視点だけ再起動する。
 
 ---
 
@@ -414,25 +273,17 @@ Implementation Plan が Story の Outcome 仮説・受入基準・ビジネス�
 
 - **Issue Type**: `"Implementation Plan"`
 - **タイトル**: 「Implementation Plan for Story #{N}: {Story タイトル}」
-- **本文**: Step 4-11 で確定した内容を `templates/implementation-plan.md` の構造に従って書く
+- **本文**: Step 4-12 で確定した内容。Implementation Plan テンプレートは本スキルには同梱せず、`/agile-create-issue` 側が同梱テンプレを解決して本文構造を適用する
 - **親 Issue**: 対象 Story (sub-issue としてリンク)
 - **ラベル**: Story の nature ラベルを継承 (`nature:implementable` / `nature:experimental`)
 
-`/agile-create-issue` がテンプレート解決・Mermaid 検証・親子リンクを実行する。**起票時の Status は `In Code Review`** (Step 1-13 で Refinement 完了済みの内容を起票するため、レビュー待ち状態に乗せる)。レビュー承認後に `Done` に遷移。再 Refinement が必要なら `In Coding Progress` に戻して編集 → `In Code Review` に戻す。
+`/agile-create-issue` がテンプレート解決・Mermaid 検証・親子リンクを実行する。**起票時の Status は `In Code Review`** (Step 1-14 で Refinement 完了済みの内容を起票するため、レビュー待ち状態に乗せる)。レビュー承認後に `Done` に遷移。再 Refinement が必要なら `In Coding Progress` に戻して編集 → `In Code Review` に戻す。
 
 Implementation Plan は Task と同じ 4 Status (`Ready` / `In Coding Progress` / `In Code Review` / `Done`) を使う。これにより Sprint ビューで Implementation Plan も Story 配下に Task と並んで表示され、レビュー進捗を統一的に追える。
 
 ### 親 Story の Status 自動更新
 
-Implementation Plan Issue 起票完了後、**親 Story の Status を確認して必要なら遷移させる**:
-
-| 現在の親 Story Status | 処理 |
-|---|---|
-| `Ready` | `In Coding Progress` に更新 (Implementation Plan が作成された = 実装フェーズ入り) |
-| `In Coding Progress` 以降 | 何もしない (再 Refinement で Implementation Plan を作り直すケース) |
-| `Ready` 未満 (`In Plan Refinement` 等) | 警告のみ。Refinement 未完了で Implementation Plan を作るのは異常ケース |
-
-更新コマンド: `bash ~/.claude/skills/agile-update-skills/scripts/update-issue-status.sh <story-issue-number> "In Coding Progress" [app-name]` を実行。失敗時はリトライ 1 回、それでも失敗すれば手動更新を案内して作業を続行 (Status 更新で本作業をブロックしない)。
+起票完了後、親 Story の `Ready` → `In Coding Progress` 自動遷移を適用する。判定表・更新コマンド・リトライ規約 (失敗時 1 回リトライ → 手動更新案内で作業続行) は `docs/agile-workflow/operations.md`「Story の `Ready` → `In Coding Progress` 自動遷移」を参照。
 
 ---
 
@@ -456,17 +307,13 @@ Implementation Plan Issue 起票完了後、ユーザーに次スキルを案内
 
 ## 決定境界
 
-全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md`を参照。本スキル固有の人間承認ゲート:
+全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md` を参照。Plan mode の使い分けは同ドキュメント「Plan mode の活用（各スキル「決定境界」節の共通定型）」に従う。本スキル固有の人間承認ゲート:
 
-**Plan mode の活用**: 下記の人間承認ゲートのうち、Issue / PR / Project Status / Workflow など外部状態を変える操作の直前は `ExitPlanMode` 経由でユーザー承認を取る (Plan mode で計画提示 → ユーザーが承認/修正指示)。読み取り系・対話系のゲートは通常のテキスト確認で十分。
-
-- **Implementation Plan 必要性の最終判断** — Step 1 副チェックで「Implementation Plan 不要かも」と提案されたとき、Implementation Plan を作るかどうかは人間判断
-- **API 設計・データモデルの確定** — Step 5-5 の技術選択は AI が提案、人間が決定
+- **Implementation Plan 必要性の最終判断** — Step 2 副チェックで「Implementation Plan 不要かも」と提案されたとき、Implementation Plan を作るかどうかは人間判断
+- **API 設計・データモデルの確定** — Step 5-6 の技術選択は AI が提案、人間が決定
 - **テスト戦略の配分** — Step 9 のテストピラミッド解釈は人間判断
 - **Task 分解粒度の確定** — Step 10 の Task 数・依存関係は人間承認
-- **Implementation Plan Issue 起票実行** — Step 15 の `/agile-create-issue` 委譲前の最終確認
-
-NEVER（次節）はこのゲートの違反を具体的に列挙している。
+- **Implementation Plan Issue 起票実行** — Step 15 の `/agile-create-issue` 委譲前の最終確認 (`ExitPlanMode` 経由)
 
 ---
 
@@ -489,7 +336,7 @@ NEVER（次節）はこのゲートの違反を具体的に列挙している。
 - **絶対に** Story の責務 (受入基準・Outcome 仮説・ビジネスルール) を Implementation Plan に重複させない — Story と Implementation Plan の責務分離が崩れる
 - **絶対に** Implementation Plan で PR を出さない — Implementation Plan はドキュメントなので PR は出ない。ただし Status 自体は Task と同じ 4 Status を使う (`In Code Review` は「Implementation Plan ドキュメントのレビュー」を意味)
 - **絶対に** Implementation Plan を Task の親 Issue にしない — Implementation Plan と Task はどちらも Story の sub-issue として並列
-- **絶対に** 軽量 Story に Implementation Plan を作らない — 想定 Task 1-2 個 + 横断判断なしの Story に Implementation Plan を作るのはオーバースペック。Step 1 副チェックで判定
+- **絶対に** 軽量パス基準に該当する Story に Implementation Plan を作らない — オーバースペック。Step 2 副チェックで判定
 - **絶対に** Three Amigos 並列検査をスキップしない — 3 視点で多角的に検査することが Implementation Plan の品質保証の中核
 - **絶対に** Implementation Plan を Story の前に作らない — Implementation Plan の前提は Story の受入基準・Outcome 仮説。Story Refinement を先に終わらせる
 
