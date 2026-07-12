@@ -11,13 +11,11 @@ description: "Opportunity CanvasでGitHub Epic Issue（Issue Type: Epic）を対
 
 Opportunity Canvasで構造化したEpic Issue（Issue Type: `Epic`）を対話的に作成・更新する。
 
-> 閾値（同時アクティブ Epic 数の上限など）は `.claude/skills/references/team-context.json` を参照する。設定がなければ「軽量プリセット」（副業チーム想定 = アクティブ Epic 2-3 個）をデフォルトに動く。
+> 閾値（同時アクティブ Epic 数の上限など）は `.claude/skills/references/team-context.json` を参照する。プリセット上限は 軽量: 2-3 / 標準: 5-7 / 集中: 10+。設定がなければ「軽量プリセット」（副業チーム想定）をデフォルトに動く。
 
 ## When to Use
 
-- ビジョンからEpicを導出するとき（0→1）
-- 新しいトリガー（ユーザーの声、データ、技術的機会）からEpicを追加するとき（1→N）
-- 既存Epicの内容を見直すとき（更新）
+- ビジョンからの Epic 導出（0→1）、新トリガーからの Epic 追加（1→N）、既存 Epic の更新
 - `/agile-create-epic` で手動実行
 
 ## When NOT to Use
@@ -30,7 +28,7 @@ Opportunity Canvasで構造化したEpic Issue（Issue Type: `Epic`）を対話�
 
 - **事実が先、仮説は後** — Opportunity Canvasの左側（Problem Space）を事実で埋めてから右側（Solution Space）に進む。ソリューションから考え始めると「誰も使わない機能」を作ってしまう
 - **1つの問題に複数のソリューション候補** — 最初に思いついたソリューションが最善とは限らない。問題を理解した上で少なくとも2つの解決策を検討する
-- **テンプレの質問で詰まったらGROWモデルで掘り下げろ** — 定型質問で十分な回答が得られない場合、Goal（理想）→ Reality（現状）→ Options（選択肢）→ Will（意思決定）の順で問いを組み立て直す
+- **テンプレの質問で詰まったらGROWモデルで掘り下げろ** — 定型質問で十分な回答が得られない場合、Goal → Reality → Options → Will の順で問いを組み立て直す
 
 ## Workflow
 
@@ -41,14 +39,15 @@ flowchart TB
   one["1→N: トリガー分析\n(なぜこのEpicが必要?)"]
   update["更新: 既存Epic読み込み"]
   canvas["Opportunity Canvas対話\n(Problem → Solution)"]
-  risk["4リスクチェック"]
+  risk["4リスクチェック + ビジョン整合\n(5 並列サブエージェント)"]
+  score["品質スコアリング\n(7 点チェック)"]
   issue["Epic Issue 作成/更新"]
   next["次ステップの案内"]
 
   mode -- "docs/vision/README.mdあり\nEpicなし" --> zero --> canvas
   mode -- "既存Epicあり\n新トリガー" --> one --> canvas
   mode -- "既存Epic更新" --> update --> canvas
-  canvas --> risk --> issue --> next
+  canvas --> risk --> score --> issue --> next
 ```
 
 ### モード判定
@@ -260,9 +259,7 @@ Epic Issue作成後、以下を案内する:
 
 ## 決定境界
 
-全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md`を参照。本スキル固有の人間承認ゲート:
-
-**Plan mode の活用**: 下記の人間承認ゲートのうち、Issue / PR / Project Status / Workflow など外部状態を変える操作の直前は `ExitPlanMode` 経由でユーザー承認を取る (Plan mode で計画提示 → ユーザーが承認/修正指示)。読み取り系・対話系のゲートは通常のテキスト確認で十分。
+全体マップと Plan mode 活用の定型（ExitPlanMode 経由の承認 / 読み取り系はテキスト確認）は `docs/agile-workflow/concepts/ai-decision-boundary.md` の「Plan mode の活用（各スキル「決定境界」節の共通定型）」を参照。本スキル固有の人間承認ゲート:
 
 - **Problem Space の事実確定** — ユーザーの課題・現在の解決策・ビジネス上の課題は事実。AI は推測せず、人間が知識を提供する
 - **4 リスク評価結果の採否** — サブエージェントが各リスクを判定するが、リスク許容と Epic 進行の判断は人間
