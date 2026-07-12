@@ -25,11 +25,20 @@
 # Exit codes:
 #   0  no-op or 遷移成功
 #   1  引数不足
-#   2  github-projects.json が見つからない
+#   2  github-projects.json / lib.sh が見つからない
 #   3  対象 Issue が見つからない / Story ではない / Project に未追加
 #   4  Status 遷移失敗
 
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ ! -f "$SCRIPT_DIR/lib.sh" ]]; then
+  echo "ERROR: $SCRIPT_DIR/lib.sh not found (this script is distributed together with lib.sh)" >&2
+  echo "       Re-run /agile-update-skills (gh skill install agile-update-skills) to restore the scripts/ directory." >&2
+  exit 2
+fi
+# shellcheck source=lib.sh
+source "$SCRIPT_DIR/lib.sh"
 
 ISSUE=""
 APP_NAME=""
@@ -53,30 +62,8 @@ if [[ -z "$ISSUE" ]]; then
   exit 1
 fi
 
-# Resolve JSON filename based on app-name
-if [[ -n "$APP_NAME" ]]; then
-  JSON_NAME="github-projects.${APP_NAME}.json"
-else
-  JSON_NAME="github-projects.json"
-fi
-
-# Resolve github-projects.json
-GP_REF=""
-for candidate in ".claude/skills/references/$JSON_NAME" "$HOME/.claude/skills/references/$JSON_NAME"; do
-  if [[ -f "$candidate" ]]; then
-    GP_REF="$candidate"
-    break
-  fi
-done
-
-if [[ -z "$GP_REF" ]]; then
-  echo "ERROR: $JSON_NAME not found" >&2
-  exit 2
-fi
-
-OWNER=$(jq -r '.project.owner' "$GP_REF")
-NUMBER=$(jq -r '.project.number' "$GP_REF")
-PROJECT_ID=$(jq -r '.project.id' "$GP_REF")
+resolve_gp_ref "$APP_NAME"   # -> GP_REF (exit 2 if missing)
+load_project_core            # -> OWNER / NUMBER / PROJECT_ID
 
 # Resolve repository (we need it for issue lookup)
 # Iterate items to find the repo for this issue
@@ -187,7 +174,6 @@ if [[ "$DETECT_ONLY" -eq 1 ]]; then
 fi
 
 # Promote Story to Awaiting sprint review
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bash "$SCRIPT_DIR/update-issue-status.sh" "$ISSUE" "Awaiting sprint review" ${APP_NAME:+"$APP_NAME"} >/dev/null || {
   echo "ERROR: failed to update Story #$ISSUE to 'Awaiting sprint review'" >&2
   exit 4

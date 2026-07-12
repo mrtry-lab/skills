@@ -7,7 +7,8 @@
 #   <issue-number>  対象 Issue の番号 (Project に追加済みであること)
 #   <status-name>   Status オプション名 (例: "In Coding Progress")
 #                   有効値: In Planning | In Plan Refinement | In Plan Review
-#                          | Ready | In Coding Progress | In Code Review | Done
+#                          | Ready | In Coding Progress | In Code Review
+#                          | Awaiting sprint review | Done
 #   [app-name]      複数アプリ運用時のアプリ識別子 (省略時は単一アプリ前提)
 #                   例: "fieldnote" → github-projects.fieldnote.json を参照
 #
@@ -20,12 +21,21 @@
 # Exit codes:
 #   0  成功
 #   1  引数不足 / 不正
-#   2  github-projects.json が見つからない
+#   2  github-projects.json / lib.sh が見つからない
 #   3  指定 Status が options に存在しない
 #   4  Issue が Project に見つからない
 #   5  gh project item-edit が失敗
 
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ ! -f "$SCRIPT_DIR/lib.sh" ]]; then
+  echo "ERROR: $SCRIPT_DIR/lib.sh not found (this script is distributed together with lib.sh)" >&2
+  echo "       Re-run /agile-update-skills (gh skill install agile-update-skills) to restore the scripts/ directory." >&2
+  exit 2
+fi
+# shellcheck source=lib.sh
+source "$SCRIPT_DIR/lib.sh"
 
 ISSUE="${1:-}"
 STATUS_NAME="${2:-}"
@@ -36,36 +46,9 @@ if [[ -z "$ISSUE" || -z "$STATUS_NAME" ]]; then
   exit 1
 fi
 
-# Resolve JSON filename based on app-name
-if [[ -n "$APP_NAME" ]]; then
-  JSON_NAME="github-projects.${APP_NAME}.json"
-else
-  JSON_NAME="github-projects.json"
-fi
+resolve_gp_ref "$APP_NAME"   # -> GP_REF (exit 2 if missing)
+load_project_core            # -> OWNER / NUMBER / PROJECT_ID
 
-# Resolve github-projects.json (project scope first, then user scope)
-GP_REF=""
-for candidate in ".claude/skills/references/$JSON_NAME" "$HOME/.claude/skills/references/$JSON_NAME"; do
-  if [[ -f "$candidate" ]]; then
-    GP_REF="$candidate"
-    break
-  fi
-done
-
-if [[ -z "$GP_REF" ]]; then
-  echo "ERROR: $JSON_NAME not found at .claude/skills/references/ (project or user scope)" >&2
-  if [[ -n "$APP_NAME" ]]; then
-    echo "       Run /agile-setup-project with --app $APP_NAME or check the app identifier." >&2
-  else
-    echo "       Run /agile-setup-project or /agile-update-skills first." >&2
-  fi
-  exit 2
-fi
-
-# Extract values via jq
-OWNER=$(jq -r '.project.owner' "$GP_REF")
-NUMBER=$(jq -r '.project.number' "$GP_REF")
-PROJECT_ID=$(jq -r '.project.id' "$GP_REF")
 STATUS_FIELD_ID=$(jq -r '.status_field.id' "$GP_REF")
 OPTION_ID=$(jq -r --arg name "$STATUS_NAME" '.status_field.options[$name] // empty' "$GP_REF")
 
@@ -76,16 +59,7 @@ if [[ -z "$OPTION_ID" ]]; then
   exit 3
 fi
 
-# Resolve Project Item ID from Issue number
-ITEM_ID=$(gh project item-list "$NUMBER" --owner "$OWNER" --format json --limit 500 \
-  | jq -r --argjson num "$ISSUE" '.items[] | select(.content.number == $num) | .id' \
-  | head -n1)
-
-if [[ -z "$ITEM_ID" ]]; then
-  echo "ERROR: Issue #$ISSUE not found in project $OWNER/#$NUMBER" >&2
-  echo "       The issue may not be added to the project yet." >&2
-  exit 4
-fi
+resolve_item_id "$ISSUE" 4   # -> ITEM_ID (exit 4 if not found)
 
 # Update Status
 if gh project item-edit \

@@ -20,12 +20,21 @@
 # Exit codes:
 #   0  クリア成功
 #   1  引数不足
-#   2  github-projects.json が見つからない
+#   2  github-projects.json / lib.sh が見つからない
 #   3  iteration_field が未設定
 #   4  Issue が Project に見つからない
 #   5  GraphQL mutation 失敗
 
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ ! -f "$SCRIPT_DIR/lib.sh" ]]; then
+  echo "ERROR: $SCRIPT_DIR/lib.sh not found (this script is distributed together with lib.sh)" >&2
+  echo "       Re-run /agile-update-skills (gh skill install agile-update-skills) to restore the scripts/ directory." >&2
+  exit 2
+fi
+# shellcheck source=lib.sh
+source "$SCRIPT_DIR/lib.sh"
 
 ISSUE="${1:-}"
 APP_NAME="${2:-}"
@@ -35,28 +44,9 @@ if [[ -z "$ISSUE" ]]; then
   exit 1
 fi
 
-if [[ -n "$APP_NAME" ]]; then
-  JSON_NAME="github-projects.${APP_NAME}.json"
-else
-  JSON_NAME="github-projects.json"
-fi
+resolve_gp_ref "$APP_NAME"   # -> GP_REF (exit 2 if missing)
+load_project_core            # -> OWNER / NUMBER / PROJECT_ID
 
-GP_REF=""
-for candidate in ".claude/skills/references/$JSON_NAME" "$HOME/.claude/skills/references/$JSON_NAME"; do
-  if [[ -f "$candidate" ]]; then
-    GP_REF="$candidate"
-    break
-  fi
-done
-
-if [[ -z "$GP_REF" ]]; then
-  echo "ERROR: $JSON_NAME not found" >&2
-  exit 2
-fi
-
-OWNER=$(jq -r '.project.owner' "$GP_REF")
-NUMBER=$(jq -r '.project.number' "$GP_REF")
-PROJECT_ID=$(jq -r '.project.id' "$GP_REF")
 ITERATION_FIELD_ID=$(jq -r '.iteration_field.id // empty' "$GP_REF")
 
 if [[ -z "$ITERATION_FIELD_ID" ]]; then
@@ -64,14 +54,7 @@ if [[ -z "$ITERATION_FIELD_ID" ]]; then
   exit 3
 fi
 
-ITEM_ID=$(gh project item-list "$NUMBER" --owner "$OWNER" --format json --limit 500 \
-  | jq -r --argjson num "$ISSUE" '.items[] | select(.content.number == $num) | .id' \
-  | head -n1)
-
-if [[ -z "$ITEM_ID" ]]; then
-  echo "ERROR: Issue #$ISSUE not found in project $OWNER/#$NUMBER" >&2
-  exit 4
-fi
+resolve_item_id "$ISSUE" 4   # -> ITEM_ID (exit 4 if not found)
 
 if gh api graphql -f query='
     mutation($p: ID!, $i: ID!, $f: ID!) {
