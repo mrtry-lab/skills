@@ -1,6 +1,6 @@
 ---
 name: agile-decompose-task-from-implementation-plan
-description: "リファインメント済みの Implementation Plan Issue から Task Sub-issue を起票する。Implementation Plan の Task 分解計画を踏襲。軽量パスで Implementation Plan 不要の Story 場合は Story 入力モードで直接 Task 起票も可能。Use when Implementation Plan から Task 起票、Implementation Plan ベースの Task 分解、軽量 Story の Task 直接起票。Triggers: Implementation Plan から Task 作成, Implementation Plan to Task, Task 起票, タスク分解, Sub-issue作成, 実装タスク分解, PR単位の分割."
+description: "リファインメント済みの Implementation Plan Issue から Task Sub-issue を起票する。Implementation Plan の Task 分解計画を踏襲。Implementation Plan 不要の軽量パス Story の場合は Story 入力モードで直接 Task 起票も可能。Use when Implementation Plan から Task 起票、Implementation Plan ベースの Task 分解、軽量 Story の Task 直接起票。Triggers: Implementation Plan から Task 作成, Implementation Plan to Task, Task 起票, タスク分解, Sub-issue作成, 実装タスク分解, PR単位の分割."
 ---
 
 # Agile Implementation Plan to Task
@@ -13,8 +13,7 @@ Refinement 完了済みの Implementation Plan Issue から Task Sub-issue を�
 
 ## When to Use
 
-- Implementation Plan Issue が Done になり、Task Sub-issue を起票するとき
-- 軽量パス (Implementation Plan 不要) の Story から直接 Task を起票するとき
+- Implementation Plan Issue が Done になり、Task Sub-issue を起票するとき (または軽量パス Story から直接起票するとき)
 - `/agile-decompose-task-from-implementation-plan` で手動実行
 
 ## When NOT to Use
@@ -34,12 +33,12 @@ Refinement 完了済みの Implementation Plan Issue から Task Sub-issue を�
 
 ```mermaid
 flowchart TB
-  input["1. 入力種別判定"]
-  plan_mode["2. Implementation Plan ベースモード"]
-  story_mode["2'. 軽量モード"]
+  input["1. 入力種別判定 + 親 Story Status Gate\n+ Implementation Plan 必要性判定"]
+  plan_mode["2. Implementation Plan ベースモード\nでの Task 起票"]
+  story_mode["2'. 軽量モードでの Task 起票"]
   decompose["3. 受入基準→Task マッピング\n+ 分解案の提示"]
   confirm["4. Sub-issue一覧の確定"]
-  create["5. Task Issue作成\n(type: Task)"]
+  create["5. Task Issue作成\n+ 品質スコアリング"]
   verify["6. カバレッジ検証\n(サブエージェント)"]
   report["7. 完了報告"]
 
@@ -54,8 +53,6 @@ flowchart TB
 
 ## Step 1: 入力種別判定 + 親 Story Status Gate + Implementation Plan 必要性判定
 
-入力に応じて分岐する。判定基準は `docs/agile-workflow/concepts/implementation-plan.md` を参照。
-
 ### 入力種別の判定
 
 | 入力 | 判定 | 動作 |
@@ -67,38 +64,15 @@ flowchart TB
 
 ### 親 Story Status Gate
 
-Task 起票は **親 Story が Refinement 完了 (`Ready` 以降) であることが前提**。Refinement 未完了の Story から Task を作ると、Sprint View に「親 Story 不在の Task」が並ぶ。`gh project item-list <NUMBER> --owner <ORG> --format json | jq` で対象 Story の Project Status を取得して判定する。
+判定表 (完全版) と 3 つの適用モードは `docs/agile-workflow/operations.md` の「Plan / Task 起票の前提条件 (親 Story Status Gate)」を参照。本スキルの適用モード:
 
-**軽量モード (Story から直接起票)** — **Hard gate**:
-
-| 親 Story Status | 動作 |
-|---|---|
-| `Ready` / `In Coding Progress` / `In Code Review` | Step 2' へ進む |
-| `In Planning` / `In Plan Refinement` / `In Plan Review` | **中断**。`/agile-refine-story` を案内 |
-| `Awaiting sprint review` | **起票拒否**。受け入れ確認中の Story に新 Task を追加するのは設計上 NG。「先に `/agile-sprint-review` を実行して Story を Done または In Coding Progress に確定してから再度起票してください」と案内して中断 |
-| `Done` | **起票拒否**。「`Done` の Story には新規 Task を起票できません」と案内して中断 |
-| Project に未追加 | エラーを案内して中断 |
-
-**Implementation Plan ベースモード** — **Soft gate**:
-
-Plan が既に起票されている = 過去のある時点で Story が `Ready` 以降だった証拠なので、原則続行する。ただし戻し操作などで Story Status が `Ready` 未満に戻されているケースは異常なので警告する。
-
-| 親 Story Status | 動作 |
-|---|---|
-| `In Coding Progress` 以降 (ただし `Awaiting sprint review` / `Done` を除く) | Step 2 へ進む (正常) |
-| `Ready` | Step 2 へ進む (Plan 起票直後で Status 自動遷移前のケース、正常) |
-| `Ready` 未満 | 警告ログを出し、`AskUserQuestion` で「Story Status を `Ready` 以上に戻してから続行 / それでも起票」をユーザー判断 |
-| `Awaiting sprint review` / `Done` | **起票拒否**。完了確認中 / 確定済みの Story には新規 Task を追加しない |
+- **軽量モード (Story から直接起票)** — **Hard gate**: 親 Story が `Ready` 未満なら中断が既定、`/agile-refine-story` を案内
+- **Implementation Plan ベースモード** — **Soft gate**: 原則続行。`Ready` 未満に戻されている異常ケースのみ警告 + `AskUserQuestion` でユーザー判断
+- `Awaiting sprint review` / `Done` の**起票拒否は両モード共通** (例外なし)
 
 ### Implementation Plan 必要性の判定 (Story Issue だけ指定の場合)
 
-`team-context.json` の閾値を参照:
-
-- `nature:experimental` → Implementation Plan 必要
-- `nature:implementable` で「想定 Task が閾値超え or 横断的判断あり」→ Implementation Plan 必要
-- それ以外 → 軽量パス (Story 入力モード で続行)
-
-人間承認ゲート: 判定結果をユーザーに提示し、確認を得てから進む。
+判定フロー・閾値テーブル・team-context preset 補正は `docs/agile-workflow/concepts/implementation-plan.md`（「Implementation Plan 必要性の判定基準」「判定は 3 箇所で実施」）を参照。判定結果をユーザーに提示し、確認を得てから進む (人間承認ゲート)。
 
 ---
 
@@ -121,38 +95,11 @@ Implementation Plan の Task が 10 個超えていたら Implementation Plan �
 
 Story Issue を読み込み、Implementation Plan なしで Task を起票する。
 
-**軽量モードの想定**:
-- Task 数 1-2 個 (軽量プリセットなら 3 個まで許可)
-- 横断的判断なし
-- アーキ選択肢が決まっている
+**軽量モードの想定**: Task 数 1-2 個 (軽量プリセットなら 3 個まで許可) / 横断的判断なし / アーキ選択肢が決まっている。
 
-### team-context.json の分割設定を読み込む
+**分割設定**: team-context.json の読み込み項目、分割パターン別の切り方 (`USE_CASE` / `LAYER` / `COMPONENT` / `VERTICAL_SLICE` / `CUSTOM` の「軽量モードでの切り方」列)、Infra 系改修の扱い (`INLINE` / `SEPARATE_PR` / `N_A`) は `docs/agile-workflow/operations.md` の「Task の粒度（1 PR 単位の定義）とタスク分割設定」を参照。未配置なら `USE_CASE` + `INLINE` をデフォルトとして仮定。
 
-`~/.claude/skills/references/team-context.json`（または利用先プロジェクトの `.claude/skills/references/team-context.json`）から以下を取得:
-
-- `機能実装の分割パターン`: `USE_CASE` / `LAYER` / `COMPONENT` / `VERTICAL_SLICE` / `CUSTOM`
-- `基盤・インフラ系改修の扱い`: `INLINE` / `SEPARATE_PR` / `N_A`
-- `Task 1 個 = 何か（人間語）`: 自由記述例
-
-未配置なら `USE_CASE` + `INLINE` をデフォルトとして仮定。
-
-**親の受入基準を 1つずつ見て、どの Task でカバーするかをマッピングする。** 切り方は分割パターンに従う:
-
-| 分割パターン | 軽量モードでの切り方 |
-|---|---|
-| `USE_CASE` | 受入基準を 1-3 ユースケースにグルーピング → 各ユースケース = 1 Task (BE+FE 統合) |
-| `LAYER` | BE 担当 Task / FE 担当 Task に分割。リポジトリごとに別 Task |
-| `COMPONENT` | 触るコンポーネント / サービスごとに 1 Task |
-| `VERTICAL_SLICE` | 受入基準のスライス（バリデーション、エラー処理、UI 状態など）ごとに 1 Task |
-| `CUSTOM` | team-context の自由記述例を踏襲 |
-
-### Infra 系改修の扱い
-
-team-context の `基盤・インフラ系改修の扱い` に従う:
-
-- `INLINE`: 機能 Task に統合
-- `SEPARATE_PR`: DB migration / Terraform / IAM の変更が必要なら独立 Task として切る (`[Migration]` / `[Infra]` prefix)
-- `N_A`: Infra 系の改修が出てきたら Story 自体を見直すサイン → 中断
+**親の受入基準を 1つずつ見て、どの Task でカバーするかをマッピングする。** 切り方は分割パターンに従う。`N_A` 設定で Infra 系の改修が出てきたら Story 自体を見直すサインとして中断。
 
 軽量モードで Task が 3 個超えそうなら、「これは Implementation Plan 作成パスにすべきです」と提案し中断、`/agile-refine-implementation-plan` を案内する。
 
@@ -160,17 +107,9 @@ team-context の `基盤・インフラ系改修の扱い` に従う:
 
 ## Step 3: 受入基準→Task マッピング + 分解案の提示
 
-**入力モード別の分解出発点**:
+Step 2 / 2' の出発点（Implementation Plan の Task 分解計画 / team-context の分割パターン）から、各 Task が親 Story のどの受入基準をカバーするかをマッピングする。
 
-- **Implementation Plan ベースモード**: Implementation Plan の「Task 分解 (PR 計画)」セクションを起点に、各 Task が親 Story のどの受入基準をカバーするかをマッピング
-- **軽量モード**: 親 Story の受入基準を 1つずつ見て、どの Task でカバーするかを直接マッピング
-
-| 分解の起点 | 切り方 |
-|-----------|--------|
-| Implementation Plan あり | Implementation Plan の Task 分解計画を踏襲 (Implementation Plan で確定済み) |
-| Implementation Plan なし軽量モード | Step 2' で読み込んだ team-context の分割パターンに従う (USE_CASE / LAYER / COMPONENT / VERTICAL_SLICE) |
-| Implementation Plan なし軽量モード + Infra 変更必要 + `SEPARATE_PR` 設定 | [Migration] / [Infra] を独立 Task として切る。複雑になりすぎなら Implementation Plan 作成パスに引き戻す |
-| Outcome Done に観測指標がある | 上記に加えて [Telemetry] Task を分解末尾に追加（粒度は独立 Sub-issue / 既存 Task に統合のどちらでも可） |
+- 親 Story の Outcome Done に観測指標がある場合、[Telemetry] Task を分解末尾に追加する（粒度は独立 Sub-issue / 既存 Task に統合のどちらでも可）
 
 **Sub-issue にすべきかの判断:**
 - ① 担当者・レビュー・blocked状態を持たせる価値があるか
@@ -178,7 +117,7 @@ team-context の `基盤・インフラ系改修の扱い` に従う:
 - ③ レビュー単位として意味があるか
 - 3つとも Yes なら Sub-issue。そうでなければチェックリストで十分
 
-**粒度:** 1 Task = 1 PR、半日〜2日。team-context の分割パターンに応じた個数目安（USE_CASE: 3-6 / LAYER: 4-8 / COMPONENT: 3-7 / VERTICAL_SLICE: 5-10）。10超えたら Story 自体を分割すべき。
+**粒度:** 1 Task = 1 PR、半日〜2日。分割パターン別の Task 数目安は `docs/agile-workflow/operations.md` の「Task の粒度（1 PR 単位の定義）とタスク分割設定」を参照。10超えたら Story 自体を分割すべき。
 
 分解軸が明確なら単案で提示。迷う場合は2-3パターンを提示する。
 
@@ -198,18 +137,11 @@ team-context の `基盤・インフラ系改修の扱い` に従う:
 
 ## Step 5: Task Issue作成 + 品質スコアリング
 
-**MANDATORY** : Task テンプレートを次の順で解決し、本文出力に使う:
+**作成手順:** `/agile-create-issue` スキルに委譲する。Issue Type: `"Task"`、親 Issue: 対象の Story Issue を指定。テンプレート解決（リポジトリ側 `.github/ISSUE_TEMPLATE/task.md` 優先、無ければ本スキル同梱の `templates/task.md`）・登録確認・親子リンクは `/agile-create-issue` が処理する。
 
-1. リポジトリ側 `.github/ISSUE_TEMPLATE/task.md` を最優先
-2. 無ければ本スキル同梱の `templates/task.md` をフォールバック
+**Do NOT Load**: 分解案の提示フェーズ (Step 3) ではテンプレートを読むな。分解の思考がテンプレートの枠に引きずられることを防ぐ。
 
-テンプレートの全セクションを保持し、独自セクションを追加しない。テンプレート解決・登録確認は `/agile-create-issue` 委譲時に処理されるため、本ステップでは構造把握として読み込むのみ。
-
-**Do NOT Load**: Step 3 の分解検討フェーズではテンプレートを読むな。分解の思考がテンプレートの枠に引きずられることを防ぐ。
-
-**Issue Type**: `type: "Task"` を指定。
-
-**各 Task の本文を作成したら、Issue に書き込む前に以下の 7 点スコアリングで品質チェックする:**
+**各 Task の本文を作成したら、Issue に書き込む前に以下の 8 点スコアリングで品質チェックする:**
 
 | # | 観点 | 合格基準 |
 |---|------|---------|
@@ -224,22 +156,9 @@ team-context の `基盤・インフラ系改修の扱い` に従う:
 
 **8 点中 7 点以上で合格。6 点以下は書き直し。** ユーザーに各 Task のスコアを提示して承認を得てから Issue を作成する。
 
-**作成手順:**
-`/agile-create-issue` スキルに委譲する。Issue Type: `"Task"`、親 Issue: 対象の Story Issue を指定。テンプレート解決・登録確認・親子リンクは `/agile-create-issue` が処理する。
-
 ### 親 Story の Status 自動更新 (初回のみ)
 
-**最初の Task Issue 起票完了後**、親 Story の Status を確認して必要なら遷移させる:
-
-| 現在の親 Story Status | 処理 |
-|---|---|
-| `Ready` | `In Coding Progress` に更新 (最初の Task が作成された = 実装フェーズ入り) |
-| `In Coding Progress` | スキップ (Implementation Plan 経由で既に遷移済み / 2 回目以降の Task 起票) |
-| `In Code Review` / `Done` | 何もしない (異常ケース、警告のみ) |
-
-複数 Task をまとめて起票する場合も Status 更新コマンドは 1 回だけ実行する。一度 `Ready` → `In Coding Progress` に遷移したら以降の Task 起票では再度の更新は不要。
-
-更新コマンド: `bash ~/.claude/skills/agile-update-skills/scripts/update-issue-status.sh <story-issue-number> "In Coding Progress" [app-name]` を実行。失敗時はリトライ 1 回、それでも失敗すれば手動更新を案内して作業継続。
+最初の Task Issue 起票完了後の判定表・更新コマンド・リトライ規約は `docs/agile-workflow/operations.md` の「Story の `Ready` → `In Coding Progress` 自動遷移」を参照。複数 Task をまとめて起票する場合も Status 更新コマンドは 1 回だけ実行する（一度遷移したら以降の Task 起票では更新不要）。
 
 ## Step 6: カバレッジ検証（サブエージェント）
 
@@ -269,30 +188,17 @@ team-context の `基盤・インフラ系改修の扱い` に従う:
 
 ## Step 7: 完了報告
 
-| # | タイトル | Issue | 依存 |
-|---|---|---|---|
-| 1 | [Schema] APIスキーマ定義 | owner/repo#XX | なし |
-| 2 | [BE] エンドポイント実装 | owner/repo#XX | #1 |
-
-完了報告には親 Story の Status 更新結果も含める。例:
-```
-✓ Task 起票完了: #X1, #X2, ...
-✓ 親 Story #N: Status を In Coding Progress に更新 (初回 Task 起票のため)
-```
+起票した Task の一覧（タイトル / Issue 番号 / 依存）と、親 Story の Status 更新結果をまとめて報告する。
 
 ---
 
 ## 決定境界
 
-全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md`を参照。本スキル固有の人間承認ゲート:
+全体マップと「Plan mode の活用」定型は `docs/agile-workflow/concepts/ai-decision-boundary.md` を参照。本スキル固有の人間承認ゲート:
 
-**Plan mode の活用**: 下記の人間承認ゲートのうち、Issue / PR / Project Status / Workflow など外部状態を変える操作の直前は `ExitPlanMode` 経由でユーザー承認を取る (Plan mode で計画提示 → ユーザーが承認/修正指示)。読み取り系・対話系のゲートは通常のテキスト確認で十分。
-
-- **分解粒度の確定** — Step 5 の 7 点品質スコアリング後、各 Task の採否は人間
+- **分解粒度の確定** — Step 5 の 8 点品質スコアリング後、各 Task の採否は人間
 - **テスト戦略選択** — ユニット / 統合 / E2E の配分は人間判断（テストピラミッドの解釈）
 - **Task 起票実行** — `/agile-create-issue` への委譲前の最終確認
-
-NEVER（次節）はこのゲートの違反を具体的に列挙している。
 
 ---
 
@@ -308,7 +214,6 @@ NEVER（次節）はこのゲートの違反を具体的に列挙している。
 
 ## NEVER — アンチパターン
 
-- **NEVER: 技術レイヤーで固定的に切るな** — 「何を成立させるか」で切り、結果としてレイヤーに分かれるのは OK
 - **NEVER: 親の受入基準をそのままコピーするな** — Task の完了条件は実装視点で書き直す。コピーすると「何をテストすれば閉じてよいか」が曖昧になる
 - **NEVER: 単なる作業メモを Sub-issue にするな** — 独立してレビューできない作業はチェックリストで十分
 - **NEVER: カバレッジ検証を省略するな** — 全 Task 完了しても親の受入基準が満たせない事態を防ぐ唯一の手段
