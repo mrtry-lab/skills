@@ -3,7 +3,7 @@ name: agile-refine-story
 description: "Story Issue を PdO/QA 視点で詳細化する。ユーザー体験フロー (概念)・Outcome Done・ビジネスルール・受入基準を確定させる。技術詳細 (API 仕様・データモデル・テスト戦略・Task 分解) は Implementation Plan に委ねる。Story Refinement 完了後に Implementation Plan 必要性を判定し、次スキルを案内する。Use when Story 詳細化、リファインメント、受入基準作成、Outcome 仮説確定、ビジネスルール抽出。Triggers: バックログ詳細化, ストーリー詳細化, リファインメント, 受入基準作成, acceptance criteria, refine story, Outcome 仮説, ビジネスルール抽出."
 ---
 
-# Agile Refine Backlog
+# Agile Refine Story
 
 > 🗣️ **ユーザーへの質問**: 選択肢が有限なら `AskUserQuestion` ツールを優先 (2-4 個の選択肢、推奨は先頭に `(Recommended)` を付ける)。自由記述が要る箇所はテキスト対話のまま。
 > 📋 **進捗管理**: Workflow が 5 つ以上の Step を持つ場合、各 Step を `TaskCreate` で起こし、着手時に `TaskUpdate` で `in_progress`、完了時に `completed` に遷移させる。途中中断時の再開ポイントが示せ、並列サブエージェント (Three Amigos 等) の進捗も可視化できる。
@@ -15,9 +15,7 @@ Story Issue を **PdO/QA 視点 (What/Why)** で詳細化する。受入基準�
 
 ## When to Use
 
-- Story Issue を PdO/QA 視点で詳細化するとき
-- 受入基準・Outcome 仮説・ビジネスルールを確定させるとき
-- 実験計画を策定するとき (experimental Story)
+- Story Issue を PdO/QA 視点で詳細化し、受入基準・Outcome 仮説・ビジネスルールを確定させるとき (experimental Story の実験計画策定を含む)
 - `/agile-refine-story` で手動実行
 
 ## When NOT to Use
@@ -42,20 +40,21 @@ Story Issue を **PdO/QA 視点 (What/Why)** で詳細化する。受入基準�
 flowchart TB
   read["1. Story Issue読み込み"]
   chaotic_check{"nature?"}
-  light["1.5. chaotic 軽量フロー"]
-  value["2. ビジョン整合レビュー"]
-  ux["3. ユーザー体験フロー\n(概念レベル)"]
-  outcome["4. Outcome Done"]
-  rules["5. Example Mapping\n(ビジネスルール)"]
-  ac["6. 受入基準生成"]
-  scoring["7. PdO + QA\nThree Amigos 検査"]
-  plan_decision["8. Implementation Plan 必要性判定"]
-  next["9. 次スキル案内"]
+  light["2. chaotic 軽量フロー\n(該当時のみ)"]
+  value["3. ビジョン整合レビュー"]
+  ux["4. ユーザー体験フロー\n(概念レベル)"]
+  outcome["5. Outcome Done"]
+  rules["6. Example Mapping\n(ビジネスルール)"]
+  ac["7. 受入基準生成"]
+  scoring["8. PdO + QA\nThree Amigos 並列網羅性検査\n(点数化合格基準つき)"]
+  plan_decision["9. Implementation Plan 必要性判定"]
+  next["10. 次スキル案内"]
 
   read --> chaotic_check
   chaotic_check -- "chaotic" --> light
   chaotic_check -- "implementable/experimental" --> value
   value --> ux --> outcome --> rules --> ac --> scoring --> plan_decision --> next
+  light --> next
 ```
 
 ---
@@ -74,7 +73,7 @@ flowchart TB
 **MANDATORY** : テンプレート構造の確認のため、Story テンプレートを次の順で解決する:
 
 1. リポジトリ側 `.github/ISSUE_TEMPLATE/story.md` を最優先
-2. 無ければ `agile-create-stories/templates/story.md`（同梱フォールバック）を参照する
+2. 無ければ `agile-create-issue/templates/story.md`（起票側 canonical テンプレート）を参照する
 
 Issue 本文が解決したテンプレートに沿っていない場合は、テンプレートの構造に合わせて整形してから詳細化を開始する。新 Story テンプレは PdO/QA 視点に絞られているので、既存 Issue にエンジニア視点セクション (API 仕様等) が含まれる場合は、本 Refinement での扱いをユーザーに確認: 「これらは Implementation Plan に移しますか? それとも Story から削除しますか?」
 
@@ -112,26 +111,11 @@ Story が `nature:chaotic` ラベルを持つ場合、通常の Step 3 〜 Step 
 
 ## Step 3: ビジョン整合レビュー（PdO 視点サブエージェント — 事前判定）
 
-**サブエージェントを起動** し、PdO 視点で以下を検査させる。これは refinement に着手すべきストーリーかの **事前判定** で、Step 8 の事後検証とは別目的。メインのコンテキストを圧迫しないよう、評価はサブエージェントに委譲する。
+**サブエージェントを起動** し、PdO 視点で refinement に着手すべきストーリーかを **事前判定** する。Step 8 の事後検証とは別目的（分担の詳細は `docs/agile-workflow/concepts/three-amigos.md` の「ビジョン整合レビューとの分担」参照）。メインのコンテキストを圧迫しないよう、評価はサブエージェントに委譲する。
 
-**サブエージェントへの指示**:
-```
-あなたは PdO（プロダクトオーナー）視点で Story Issue を検査します。
-技術的実現性やテスト手順には踏み込まず、ユーザー価値・ビジョン整合・Not-to-do
-との衝突だけを見てください。
+**MANDATORY**: サブエージェント起動前に `references/subagent-prompts.md` を Read し、「ビジョン整合レビュー（PdO 視点 — 事前判定）」のプロンプトをそのまま渡す。
 
-以下の Story Issue と docs/vision/README.md を読み込み、整合性を検査してください。
-
-検査観点:
-1. 価値の単一性: この Story が提供するユーザー価値は1つに絞られているか
-2. ミッション整合: ビジョンのミッションに貢献するか
-3. Not-to-do 整合: Not-to-do リストに該当しないか
-4. 成功指標への紐づき: ビジョンの成功指標に関連するか
-
-結果を以下の形式で返してください:
-- 各観点の判定（OK / 要確認 / NG）
-- NG・要確認の場合は具体的な理由
-```
+検査観点は 4 つ: 価値の単一性 / ミッション整合 / Not-to-do 整合 / 成功指標への紐づき。
 
 **サブエージェントの結果に基づく対応**:
 - 全てOK → Step 4 に進む
@@ -141,15 +125,7 @@ Story が `nature:chaotic` ラベルを持つ場合、通常の Step 3 〜 Step 
 
 ## Step 4: ユーザー体験フロー (概念レベル)
 
-ユーザーがゴールに到達するまでの **概念レベル** の体験フローを mermaid `sequenceDiagram` で表現する。
-
-**Story のフロー図と Implementation Plan の技術詳細シーケンス図の違い**:
-
-| 観点 | Story (本 Step) | Implementation Plan |
-|------|-----------------|------|
-| 粒度 | ユーザー操作 → システム応答 | API 呼び出し、データフロー、内部処理 |
-| Participant | actor + 主要システム (FE / Backend 等) | actor + FE / API / DB / External 等を細分化 |
-| 異常系 | 「異常系: 入力エラー」「異常系: 権限エラー」など概念レベル | 具体的なエラーレスポンスコード、フォールバック |
+ユーザーがゴールに到達するまでの **概念レベル** の体験フローを mermaid `sequenceDiagram` で表現する。Story のフロー図と Implementation Plan の技術詳細シーケンス図の粒度の違いは `docs/agile-workflow/concepts/implementation-plan.md` の「Story と Implementation Plan の責務マップ」を参照。
 
 **Story 側で書くこと**:
 - ユーザー操作の流れ
@@ -169,27 +145,7 @@ Story が `nature:chaotic` ラベルを持つ場合、通常の Step 3 〜 Step 
 3. 正常系の流れを概念レベルで組み立てる
 4. 異常系のパターン (概念レベル) を `alt` / `opt` ブロックで統合する
 
-**出力する図のフォーマット**:
-
-```mermaid
-sequenceDiagram
-    actor User as ユーザー
-    participant FE as フロントエンド
-    participant Backend as バックエンド
-
-    User->>FE: {操作}
-    FE->>Backend: {要求}
-
-    alt 正常系
-        Backend-->>FE: {成功応答}
-        FE-->>User: {結果表示}
-    else 異常系: 入力エラー
-        Backend-->>FE: {エラー}
-        FE-->>User: {エラー表示}
-    end
-```
-
-図を作成したらユーザーに提示し、「この体験フローで漏れはありませんか?」と確認する。
+参加者は `actor` + 主要システム (FE / Backend 等) に留める。図を作成したらユーザーに提示し、「この体験フローで漏れはありませんか?」と確認する。
 
 ---
 
@@ -214,22 +170,13 @@ sequenceDiagram
 
 **Implementation Plan との分担**:
 - 観測指標の **存在 / 期待値 / 観測手段の方針** は Story (本 Step) で確定
-- 観測手段の **具体実装** (GA event 名、カスタムイベント実装の詳細) は Implementation Plan の Step 8 で確定
+- 観測手段の **具体実装** (GA event 名、カスタムイベント実装の詳細) は Implementation Plan Refinement のロギング実装ステップで確定
 
 ---
 
 ## Step 6: Example Mapping によるビジネスルール抽出
 
-Story のビジネスルール (誰がいつ何を許可されるか、どの値が有効か、状態遷移の制約) を Example Mapping で網羅する。
-
-**4 色マップと既存セクションの対応**:
-
-| 色 | 意味 | 既存対応 |
-|---|------|---------|
-| 黄 | User Story（題目） | Step 1 で読み込んだ Story 本体 |
-| 青 | Rules（ビジネスルール） | **本ステップで抽出して Story 本文の「ビジネスルール」欄に記録** |
-| 緑 | Examples（具体例） | 次の Step 7 で受入基準として展開 |
-| 赤 | Questions（未解決の質問） | Story 本文の「未解決の質問」欄に記録、`> TBD` で残す |
+Story のビジネスルール (誰がいつ何を許可されるか、どの値が有効か、状態遷移の制約) を Example Mapping で網羅する。4 色マップ（黄 = Story 題目 / 青 = Rules / 緑 = Examples / 赤 = Questions）と Story 各セクションの対応は `docs/agile-workflow/concepts/example-mapping.md` の「4 色マップと Story の各セクション」を参照。青は本ステップで「ビジネスルール」欄に記録、緑は Step 7 で受入基準に展開、赤は「未解決の質問」欄に `> TBD` で残す。
 
 **対話の流れ**（タイムボックス 25 分目安）:
 
@@ -237,7 +184,7 @@ Story のビジネスルール (誰がいつ何を許可されるか、どの値
 - **PdO 視点**: 「このルールはユーザー価値を損なわないか? ビジネス上の制約はないか?」
 - **QA 視点**: 「このルールはテストできるか? 境界値や異常系を観測できるか?」
 
-(Dev 視点の「実装可能性」「どのレイヤーで判定するか」は Implementation Plan Refinement の Step 13 で扱う)
+(Dev 視点の「実装可能性」「どのレイヤーで判定するか」は Implementation Plan Refinement の Three Amigos ステップで扱う)
 
 1. **ルール列挙（青）**: 「このストーリーで許可すべき条件 / 拒否すべき条件 / 入力の制約 / 状態遷移の制約は?」
    - 体験フロー図の alt/else から抽出されるもの + 図に出てこない暗黙のもの（権限、上限値、業務時間、レート制限など）
@@ -261,82 +208,23 @@ Step 4 のユーザー体験フローと **Step 6 のルール / 具体例** か
 - [ ] {状況}のとき、{操作}したら、{結果}になる
 ```
 
-- 正常パターン → 正常パターンの受入基準
-- 異常パターン → 異常パターンの受入基準
-- 1つの受入基準で1つの振る舞いをテストする
-- **Yes/No 判定可能**なレベルで書く
+- 正常 / 異常パターンそれぞれに対応する基準を作り、1 基準 = 1 振る舞い、**Yes/No 判定可能** なレベルで書く
 - 実装の詳細は書かない (それは Implementation Plan へ)
 
 ---
 
 ## Step 8: PdO + QA Three Amigos 並列網羅性検査
 
-**2 つのサブエージェントを並列起動** し、PdO 視点と QA 視点で網羅性を検査する。Dev 視点の詳細検査は Implementation Plan Refinement (Step 13) に移管された。
+**2 つのサブエージェントを並列起動** し、PdO 視点と QA 視点で網羅性を検査する。Dev 視点の詳細検査は Implementation Plan Refinement の Three Amigos ステップに移管されている。
 
-主エージェントの責務はオーケストレーションのみ:
+並列起動・結果の視点別提示・再検査の細則は `docs/agile-workflow/concepts/three-amigos.md` の「並列サブエージェント orchestration 規約」に従う（同一メッセージ内並列起動 / 1 subagent 1 視点 / 結果マージ禁止・視点別提示・矛盾は論点として提示 / 再検査は未解消視点のみ）。
 
-1. 2 サブエージェントを **同一メッセージ内で並列起動**
-2. 結果が出揃ったら視点別に整理してユーザーに提示
-3. ユーザー回答を踏まえて修正後、未解消視点だけ再起動
+**MANDATORY**: サブエージェント起動前に `references/subagent-prompts.md` を Read し、「Sub-agent A: PdO 視点（事後検証）」「Sub-agent B: QA 視点（テスタビリティ）」のプロンプトをそのまま渡す。
 
-### Sub-agent A: PdO 視点（事後検証）
+各視点の検査観点:
 
-```
-あなたは PdO 視点で Story Issue の網羅性を検査します。技術的実現性やテスト手順
-には踏み込まず、ユーザー価値・ビジョン整合・Not-to-do との衝突だけを見てくだ
-さい。Step 3 で同じ視点の事前判定を実施済みなので、本検査では「リファイン過程
-で価値仮説からズレていないか」を中心に確認します。
-
-以下の Story Issue 本文と docs/vision/README.md を読み込み、検査してください。
-
-検査観点:
-1. ビジョン整合（事後）: Step 3 のレビュー以降に追加された記述が、依然として
-   ミッションに沿っているか
-2. Outcome Done の妥当性: 設定された指標は本当にユーザー価値を反映するか
-3. Not-to-do 違反の混入: 受入基準に「やるべきでないこと」が紛れていないか
-4. 価値の単一性維持: Story 全体として 1 つのユーザー価値に絞られているか
-
-結果は以下の形式で返してください:
-- 各観点の判定（OK / 要確認 / NG）
-- 要確認・NG の場合は具体的な箇所と理由
-```
-
-### Sub-agent B: QA 視点（テスタビリティ）
-
-```
-あなたは QA エンジニア視点で Story Issue の網羅性を検査します。実装の詳細や
-ビジネス整合には踏み込まず、「テスト可能か / 漏れているテストケースはないか」
-だけを見てください。
-
-以下の Story Issue 本文を読み込み、検査してください。
-
-検査観点:
-1. 受入基準の対応: ユーザー体験フローの全パターン（正常・異常）に対応する受入基準
-   が存在するか
-2. 異常系対処の完全性: 全異常パターンに対処（ユーザー表示・概念レベルでの対処）
-   が定義されているか
-3. ビジネスルール網羅: Step 6 で抽出したルールがすべて受入基準に対応しているか
-4. Outcome Done の観測タイミング妥当性: 観測タイミングが指標の性質と合っているか
-5. 受入確認シナリオ: 自動テストでカバーしにくい UI・文言・操作感の観点が含まれるか
-
-結果は以下の形式で返してください:
-- 各観点の判定（OK / 未定義あり）
-- 未定義の場合は具体的な箇所と漏れているテストケース
-```
-
-### 結果統合（主エージェント）
-
-2 サブエージェントの結果が出揃ったら、視点を **混ぜずに分けて** ユーザーに提示する:
-
-```
-[PdO 視点 検査結果]
-- (各観点の判定と理由)
-
-[QA 視点 検査結果]
-- (各観点の判定と理由)
-```
-
-視点間で **矛盾する指摘** が出た場合は、それ自体を論点としてユーザーに提示し、採否判断を仰ぐ。
+- **Sub-agent A（PdO・事後検証）** — 4 観点: ビジョン整合（事後）/ Outcome Done の妥当性 / Not-to-do 違反の混入 / 価値の単一性維持
+- **Sub-agent B（QA・テスタビリティ）** — 5 観点: 受入基準の対応 / 異常系対処の完全性 / ビジネスルール網羅 / Outcome Done の観測タイミング妥当性 / 受入確認シナリオ
 
 ### 視点別の合格基準（点数化）
 
@@ -360,24 +248,11 @@ Step 4 のユーザー体験フローと **Step 6 のルール / 具体例** か
 
 ## Step 9: Implementation Plan 必要性判定
 
-`docs/agile-workflow/concepts/implementation-plan.md` の判定フローを適用し、Implementation Plan を作るか軽量パスかを判定する。
+`docs/agile-workflow/concepts/implementation-plan.md` の「Implementation Plan 必要性の判定基準」（判定フロー・閾値テーブル・team-context preset 補正）を適用し、Implementation Plan を作るか軽量パスかを判定する。判定基準本文はそちらが single source なので、本スキルでは再掲しない。
 
-**判定基準**:
-
-| 条件 | 帰結 |
-|------|------|
-| `nature:chaotic` (Step 2 で対応済み、ここに来ない) | — |
-| `nature:experimental` | **Implementation Plan 必須** (実験計画として Strategy が必要) |
-| `nature:implementable` で **想定 Task 1-2 個 + 横断的判断なし + アーキ選択肢 1 つ** | **軽量パス** (Implementation Plan 不要、Story 直接 Task) |
-| `nature:implementable` でそれ以外 | **Implementation Plan 作成** |
-
-**team-context.json preset 補正**:
-
-- 軽量プリセット (副業 1-3 名) → 想定 Task 3 個まで軽量パス許可
-- 標準プリセット → デフォルト基準を厳格適用
-- 集中プリセット → 想定 Task 2 個でも Implementation Plan 作成推奨
-
-実際の閾値は `team-context.json` の「Implementation Plan 作成パスの想定 Task 数閾値」「横断的判断閾値」を参照。
+本スキル固有の差分:
+- `nature:chaotic` は Step 2 で対応済みのため、ここには来ない
+- 実際の閾値は `team-context.json` の「Implementation Plan 作成パスの想定 Task 数閾値」「横断的判断閾値」を参照
 
 **人間承認ゲート**: AI が判定根拠と結論をユーザーに提示し、最終決定は人間。「この Story は Implementation Plan 作成パスです」「軽量パスです」をユーザーが承認。
 
@@ -395,17 +270,13 @@ Step 4 のユーザー体験フローと **Step 6 のルール / 具体例** か
 
 ## 決定境界
 
-全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md`を参照。本スキル固有の人間承認ゲート:
-
-**Plan mode の活用**: 下記の人間承認ゲートのうち、Issue / PR / Project Status / Workflow など外部状態を変える操作の直前は `ExitPlanMode` 経由でユーザー承認を取る (Plan mode で計画提示 → ユーザーが承認/修正指示)。読み取り系・対話系のゲートは通常のテキスト確認で十分。
+全体マップと Plan mode 活用の定型（ExitPlanMode 経由の承認 / 読み取り系はテキスト確認）は `docs/agile-workflow/concepts/ai-decision-boundary.md` の「Plan mode の活用（各スキル「決定境界」節の共通定型）」を参照。本スキル固有の人間承認ゲート:
 
 - **Example Mapping のルール抽出** — Step 6 のビジネスルール列挙はドメイン知識が必要で、AI は問いを投げるだけ
 - **Outcome Done の確定** — Step 5 の観測手段・期待する変化は人間判断（観測コストと学習価値のトレードオフ）
 - **Story Refinement 完了** — Status: In Plan Review への遷移は人間承認
 - **Implementation Plan 必要性の最終判断** — Step 9 で AI が判定するが、最終決定は人間
 - **質問 3 個超時の差し戻し** — 「依頼元への確認待ち」とするか、強行するかは人間判断
-
-NEVER（次節）はこのゲートの違反を具体的に列挙している。
 
 ---
 
