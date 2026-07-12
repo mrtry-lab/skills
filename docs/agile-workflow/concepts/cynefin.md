@@ -15,7 +15,7 @@ Clear と Complicated はパイプライン上区別する実用価値が薄い�
 
 通常の `refine-story` → `implementation-plan-to-task` → `task-implementation` を流すと、緊急対応で時間がかかりすぎ、Cynefin Chaotic ドメインの「行動で安定化」原則に反する。Chaotic Story には以下のショートカットを適用:
 
-- **`agile-refine-story`**: Step 1.5 軽量フロー — 受入基準のみ書く + PdO 視点 1 サブエージェントだけ走らせる。Step 2 / 3-4 / 5a-f / Step 7 の通常 Three Amigos 検査はスキップ
+- **`agile-refine-story`**: Chaotic 軽量フロー分岐 — 受入基準のみ書く + PdO 視点 1 サブエージェントだけ走らせる。通常フローのビジョン整合レビュー / Example Mapping (ルール抽出) / Three Amigos 網羅性検査ステップはスキップ
 - **`agile-decompose-task-from-implementation-plan`**: 分解せず Story を 1 Task として扱い、即 `agile-implement-task` へ
 - **`agile-implement-task`**: 通常通り。ただし TDD を妥協しない（hotfix → 安定化後にテストを必ず追加）
 

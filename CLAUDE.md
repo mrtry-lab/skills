@@ -72,6 +72,7 @@ skill 側の正しい組み立て:
 - [ ] **冒頭ポインタ 3 行を入れる** — AskUserQuestion / TaskCreate / ExitPlanMode の利用方針 (`agile-*` SKILL.md 群を参照、文言は揃える)
 - [ ] **多段階 (5+ Step) なら Workflow 図を mermaid で書く** — `flowchart TB` で Step 名 + 矢印
 - [ ] **人間承認ゲート** を SKILL.md 末尾の「決定境界」セクションに列挙する。Issue/PR/Status 系は Plan mode に乗せる
+- [ ] **決定境界の Plan mode 定型は `docs/agile-workflow/concepts/ai-decision-boundary.md` への参照 1 行にする** — 「Plan mode の活用」定型段落を SKILL.md 側に再掲しない (スキル固有の承認ゲート列挙だけを書く)
 - [ ] **不可逆操作の前に `ExitPlanMode` を呼ぶ** ように Step 説明で明示する
 - [ ] **NEVER アンチパターン** を末尾に列挙 (やってはいけない操作を具体化)
 - [ ] **References** セクションに参考にした書籍 / 記事 / フレームワークを列挙
@@ -146,11 +147,11 @@ shared/
 
 ## agile-* スキル群について
 
-agile 運用ワークフロー専用の 11 個の skill が `skills/agile-*` に配置されている。ワークフロー全体像・運用ガイド・前提条件は **[docs/agile-workflow/](docs/agile-workflow/)** を参照。
+agile 運用ワークフロー専用の 12 個の skill が `skills/agile-*` に配置されている。ワークフロー全体像・運用ガイド・前提条件は **[docs/agile-workflow/](docs/agile-workflow/)** を参照。
 
 利用者の典型的な導入手順:
 1. `gh skill install mrtry-lab/skills agile-setup-project --agent claude-code --scope user`
-2. `/agile-setup-project` を実行 (内部で `/agile-update-skills` に委譲して残り 10 個と docs/agile-workflow/ を fetch)
+2. `/agile-setup-project` を実行 (内部で `/agile-update-skills` に委譲して残り 11 個と docs/agile-workflow/ を fetch)
 
 ---
 

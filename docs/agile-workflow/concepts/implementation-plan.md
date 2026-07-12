@@ -113,11 +113,11 @@ flowchart TB
 
 | スキル | 判定タイミング | 役割 |
 |--------|---------------|------|
-| `agile-refine-story` Step 8 | Refinement の最後 | 次スキルを案内 (流れの中) |
-| `agile-refine-implementation-plan` Step 1 | Implementation Plan スキル呼び出し直後 | 副チェック (過剰な Implementation Plan 作成を防ぐ) |
-| `agile-decompose-task-from-implementation-plan` Step 1 | Task 起票スキル呼び出し時 | 入力種別判定 (ロバスト分岐) |
+| `agile-refine-story` (Implementation Plan 必要性判定ステップ) | Refinement の最後 | 次スキルを案内 (流れの中) |
+| `agile-refine-implementation-plan` (副チェックステップ) | Implementation Plan スキル呼び出し直後 | 副チェック (過剰な Implementation Plan 作成を防ぐ) |
+| `agile-decompose-task-from-implementation-plan` (入力種別判定ステップ) | Task 起票スキル呼び出し時 | 入力種別判定 (ロバスト分岐) |
 
-判定基準そのものは本ドキュメント (concepts/implementation-plan.md) に一元化、各スキルは参照のみ。
+判定フロー・閾値テーブル・team-context preset 補正そのものは本ドキュメント (concepts/implementation-plan.md) に一元化 (single source)、各スキルは本ドキュメントへの参照 + スキル固有差分のみを書く。
 
 ## Status 遷移
 
@@ -138,32 +138,17 @@ Implementation Plan は Task と同じ 4 Status を使う。これにより Spri
 | In Code Review | Implementation Plan レビュー中 (Dev + PdO + QA) |
 | Done | Implementation Plan 承認完了 |
 
-`agile-refine-implementation-plan` は Step 1-13 で Refinement を進めて Step 14 で **Refinement 完了済み内容を Implementation Plan Issue として起票** する流れなので、起票時の Status は `In Code Review` (レビュー待ち) になる。再 Refinement が必要なら `In Coding Progress` に戻して編集 → `In Code Review` に戻す。
+`agile-refine-implementation-plan` は Refinement を一通り進めた後、Implementation Plan Issue 起票ステップで **Refinement 完了済み内容を Implementation Plan Issue として起票** する流れなので、起票時の Status は `In Code Review` (レビュー待ち) になる。再 Refinement が必要なら `In Coding Progress` に戻して編集 → `In Code Review` に戻す。
 
-**前提**: Plan の起票は親 Story が `Ready` 以降であることが前提 (`agile-refine-implementation-plan` Step 1.0 の Hard gate)。Refinement 未完了の Story から Plan を起票しようとすると拒否される。詳細は [operations.md](../operations.md) の「Plan / Task 起票の前提条件」参照。
+**前提**: Plan の起票は親 Story が `Ready` 以降であることが前提 (`agile-refine-implementation-plan` の親 Story Status Hard gate ステップ)。Refinement 未完了の Story から Plan を起票しようとすると拒否される。詳細は [operations.md](../operations.md) の「Plan / Task 起票の前提条件 (親 Story Status Gate)」参照。
 
 ## Done への遷移
 
-Story の Done 条件:
-
-1. 受入基準すべて満たす
-2. Implementation Plan が Done (作成された場合のみ)
-3. 全 Task が Done
-4. `/agile-sprint-review` で受け入れ確認 OK
-
-子の Plan/Task が全 Done になると、Story は `/agile-sprint-review` 起動時の lazy scan で `Awaiting sprint review` Status に自動移動する。その後ユーザーが AC 内容を確認して OK 判定したら Story Status を Done に進める。Auto-close issue Workflow は OFF にしておくので Story 自身は Backlog View に残る。Epic 配下の全 Story が Done になったタイミングで `/agile-sprint-review` の Step 6 が Epic close 可否を確認し、承認されたら Epic + 配下 Story を cascade close する。
+Story の Done 条件 (4 条件) と `Awaiting sprint review` を経由する受け入れ確認フローは [operations.md](../operations.md) の「Done への遷移」「受け入れ確認フロー (`/agile-sprint-review`)」を参照 (そちらが正)。
 
 ## Three Amigos の責務分割
 
-Story Refinement と Implementation Plan Refinement で PdO/Dev/QA の責務を分ける:
-
-| 視点 | Story Refinement | Implementation Plan Refinement |
-|------|------------------|----------------|
-| **PdO** | 受入基準のビジネス妥当性、Outcome 整合 | Implementation Plan が Story の Outcome を逸脱していないかチェック |
-| **Dev** | 概念レベルの実現可能性のみ (詳細は Implementation Plan へ) | **メイン責務**: 実装戦略、API 設計、データモデル、テスト戦略 |
-| **QA** | 受入基準のテスト可能性 | Implementation Plan のテスト戦略の網羅性 |
-
-Story Refinement は PdO + QA メインで進める。Dev 視点の詳細な技術検査は Implementation Plan Refinement に集約する。
+Story Refinement と Implementation Plan Refinement での PdO/Dev/QA の責務分担表は [operations.md](../operations.md) の「Three Amigos の責務分割」を参照 (そちらが正)。Implementation Plan Refinement では Dev がメイン責務、PdO + QA は補助レビュー。
 
 ## 軽量パスでの省略運用
 

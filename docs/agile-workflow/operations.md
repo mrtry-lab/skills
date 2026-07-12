@@ -43,9 +43,43 @@ Implementation Plan と Task はどちらも Story の **直下 sub-issue** と�
 
 軽量パス (Implementation Plan 不要) の場合は Story の直下に Task が直接並ぶ。
 
-### Task の粒度（1 PR 単位の定義）
+### Task の粒度（1 PR 単位の定義）とタスク分割設定
 
-「1 PR 単位」が何を意味するかはチームのリポジトリ構成と運用で異なる。`team-context.json` の「タスク分割単位」セクションに **機能実装の分割パターン** (`USE_CASE` / `LAYER` / `COMPONENT` / `VERTICAL_SLICE` / `CUSTOM`) と **基盤・インフラ系改修の扱い** (`INLINE` / `SEPARATE_PR` / `N_A`) を持ち、`agile-refine-implementation-plan` と `agile-decompose-task-from-implementation-plan` が参照する。設定方法は [setup.md](setup.md) 参照。
+「1 PR 単位」が何を意味するかはチームのリポジトリ構成と運用で異なる。`team-context.json` の「タスク分割単位」セクションに設定を持ち、`agile-refine-implementation-plan` (Task 分解計画ステップ) と `agile-decompose-task-from-implementation-plan` (軽量モードの Task 起票ステップ / 分解案提示ステップ) が参照する。設定方法は [setup.md](setup.md) 参照。本節が分割パターン表・Infra 扱いの canonical であり、両スキルは本節への参照 + スキル固有差分だけを書く。
+
+読み込む設定項目 (`~/.claude/skills/references/team-context.json`、または利用先プロジェクトの `.claude/skills/references/team-context.json`):
+
+- **機能実装の分割パターン**: `USE_CASE` / `LAYER` / `COMPONENT` / `VERTICAL_SLICE` / `CUSTOM`
+- **基盤・インフラ系改修の扱い**: `INLINE` / `SEPARATE_PR` / `N_A`
+- **Task 1 個 = 何か（人間語）**: 自由記述例
+
+team-context.json が未配置の場合は **軽量プリセット相当の `USE_CASE` + `INLINE`** をデフォルトとして仮定する (Implementation Plan 作成時はその旨を Plan に注記する)。
+
+#### 粒度の基本ルール（全パターン共通）
+
+- 1 Task = 1 PR
+- 半日〜2日で完了するサイズ
+- 10 個超えたら Story 自体を分割すべき兆候、`/agile-create-stories` に戻す
+
+#### 分割パターン別ガイダンス
+
+| 分割パターン | 1 Story あたりの Task 数目安 | 典型的な切り方 | 軽量モード (Implementation Plan なし) での切り方 |
+|---|---|---|---|
+| `USE_CASE` | 3-6 個 | ユースケース単位で BE+FE を 1 PR にまとめる。1 Task = 1 ユースケース完成 | 受入基準を 1-3 ユースケースにグルーピング → 各ユースケース = 1 Task (BE+FE 統合) |
+| `LAYER` | 4-8 個 | BE / FE / Mobile / Infra のレイヤごとに分割。リポジトリ越境の依存に注意 | BE 担当 Task / FE 担当 Task に分割。リポジトリごとに別 Task |
+| `COMPONENT` | 3-7 個 | サービス / モジュール / コンポーネント単位。`UserService` 追加、`OrderRepository` 改修など | 触るコンポーネント / サービスごとに 1 Task |
+| `VERTICAL_SLICE` | 5-10 個 | 機能の小スライス（バリデーション層、エラーハンドリング、UI 1 状態など）を BE+FE 横断で | 受入基準のスライス（バリデーション、エラー処理、UI 状態など）ごとに 1 Task |
+| `CUSTOM` | チーム判断 | 「Task 1 個 = 何か」欄を踏襲。team-context の自由記述例を引用する | 同左 |
+
+Task タイトルの prefix（`[BE]` / `[FE]` / `[Schema]` / `[Migration]` / `[Telemetry]` 等）は分割パターンによって意味が変わる。`USE_CASE` なら prefix なしのユースケース名でも OK。`LAYER` なら prefix は必須。
+
+#### 基盤・インフラ系改修の扱い
+
+| 設定値 | 意味 |
+|---|---|
+| `INLINE` | Infra 改修が必要でも機能 Task に統合する。Task 一覧に独立した Infra Task を作らない |
+| `SEPARATE_PR` | DB migration / Terraform / IAM の変更があれば **独立した Task** として切り出す（タイトル prefix `[Infra]` / `[Migration]` 推奨） |
+| `N_A` | Infra 改修が発生しない前提。Infra に触れる必要が出たら Story 自体を見直すサイン（軽量モードでは中断する） |
 
 ## GitHub Projects のビュー
 
@@ -54,10 +88,10 @@ Implementation Plan と Task はどちらも Story の **直下 sub-issue** と�
 運用上、Project のビューは **Backlog / Sprint / Overview の 3 つだけ** にする。Project 作成時にデフォルトで作られる `View 1` / `Table` 等は削除し、以下 3 つだけが残る状態を維持する:
 
 - **Backlog** — Layout: **Board** / Group by: **Parent issue (Epic)** / Filter: `is:open status:"In Planning","In Plan Refinement","In Plan Review","Ready","In Coding Progress","Awaiting sprint review","Done" type:"Story"`
-  Open な Epic 配下の Story を Epic 別に俯瞰するビュー。**表示されるのは Story だけ**で、Epic は Group by の親ヘッダーとして見える。**Story を持たない Epic はヘッダー自体が生成されず Backlog に出ない** ので、Story 分解が済んでいない Epic がノイズとして並ばない。Implementation Plan / Task は Sprint で追う。Story を Done にしても issue は close せずここに残し続け (`Auto-close issue` Workflow を OFF にしておく)、Epic 配下の全 Story が Done になったタイミングで `/agile-sprint-review` の Step 6 が「Epic close する?」と聞いて、yes なら Epic + 配下 Story を cascade close する流れで Backlog から外れる。
+  Open な Epic 配下の Story を Epic 別に俯瞰するビュー。**表示されるのは Story だけ**で、Epic は Group by の親ヘッダーとして見える。**Story を持たない Epic はヘッダー自体が生成されず Backlog に出ない** ので、Story 分解が済んでいない Epic がノイズとして並ばない。Implementation Plan / Task は Sprint で追う。Story を Done にしても issue は close せずここに残し続け (`Auto-close issue` Workflow を OFF にしておく)、Epic 配下の全 Story が Done になったタイミングで `/agile-sprint-review` の Epic close 確認ステップが「Epic close する?」と聞いて、yes なら Epic + 配下 Story を cascade close する流れで Backlog から外れる。
 
 - **Sprint** — Layout: **Board** / Column by: **Status** / Swimlanes: **Parent issue (Story)** / Filter: `iteration:@current status:"Ready","In Coding Progress","In Code Review","Done" type:"Implementation Plan","Task"`
-  **current iteration** の Implementation Plan / Task を Story 別に追うビュー。`iteration:@current` で current iteration スコープにすることで、PR merge で個別に close になった Done Task も current iteration の間は Sprint Done 列に残り続ける (達成感の見える化)。次 iteration に進めば前 iteration の subtree (shipped 済み Story 配下) は Sprint から自動で消える。Story 自身は Swimlanes の親ヘッダーとして見える。Iteration field を持たない Issue は `@current` にマッチしないので、Implementation Plan / Task は **起票時に必ず current iteration をセットする** 設計 (agile-create-issue Step 6)。
+  **current iteration** の Implementation Plan / Task を Story 別に追うビュー。`iteration:@current` で current iteration スコープにすることで、PR merge で個別に close になった Done Task も current iteration の間は Sprint Done 列に残り続ける (達成感の見える化)。次 iteration に進めば前 iteration の subtree (shipped 済み Story 配下) は Sprint から自動で消える。Story 自身は Swimlanes の親ヘッダーとして見える。Iteration field を持たない Issue は `@current` にマッチしないので、Implementation Plan / Task は **起票時に必ず current iteration をセットする** 設計 (`agile-create-issue` のステータス + イテレーション設定ステップ)。
 
 - **Overview** — Layout: **Table** / Group by: **Type** / Filter: (空 = 全件) / Show hierarchy: **On** / 表示フィールド: Title / Type / Status / Sub-issues progress
   全 Issue を Type 別に階層付きで俯瞰するビュー。Backlog / Sprint が「ある視点のスライス」なのに対し、Overview は **プロジェクトの全体像 (履歴含む)** を見るためのもの。`is:open` 等の絞り込みは付けず、closed や Done になった item も含めて全件見える状態にする。Epic → Story → Plan/Task の階層と各 Issue の完了率 (Sub-issues progress) が一覧できる。
@@ -66,7 +100,7 @@ Backlog / Sprint は構造が対称 (Epic→Story / Story→Plan,Task)。Overvie
 
 上記 3 View / Status 8 options / Iteration field / 推奨 Workflows は **公開テンプレート Project `mrtry-lab/Agile Project Sample`** ([https://github.com/orgs/mrtry-lab/projects/3](https://github.com/orgs/mrtry-lab/projects/3)) に集約されており、`/agile-setup-project` 実行時に `copyProjectV2` mutation で 1 リクエスト複製できる (詳細は [setup.md](setup.md) 参照)。手動で組み立てる経路も残しているが、Template 経路が **Recommended**。
 
-プロジェクト固有値（Owner、Project ID、Status Field ID、Status Option ID、Iteration Field ID）は `shared/references/github-projects.json.template` を参考に `~/.claude/skills/references/github-projects.json`（または利用先プロジェクトの `.claude/skills/references/github-projects.json`）を作成する。`/agile-setup-project` の Step 8 が `generate-github-projects-ref.sh` で自動生成する。
+プロジェクト固有値（Owner、Project ID、Status Field ID、Status Option ID、Iteration Field ID）は `shared/references/github-projects.json.template` を参考に `~/.claude/skills/references/github-projects.json`（または利用先プロジェクトの `.claude/skills/references/github-projects.json`）を作成する。`/agile-setup-project` の shared references 生成ステップが `generate-github-projects-ref.sh` で自動生成する。
 
 ## Iteration field と Sprint スコープ
 
@@ -118,25 +152,54 @@ In Planning → In Plan Refinement → In Plan Review → Ready → In Coding Pr
 
 **Implementation Plan Issue は Task と同じ 4 Status (`Ready` / `In Coding Progress` / `In Code Review` / `Done`) を使う**。これにより Sprint ビューに Implementation Plan も Story 配下で Task と並んで表示され、レビュー進捗を統一的に追える。Implementation Plan は PR を出さないが、`In Code Review` は「Implementation Plan ドキュメントのレビュー (Dev + PdO + QA)」を意味する。
 
-`agile-refine-implementation-plan` Step 14 は **Refinement 完了済みの内容で Implementation Plan Issue を起票** するフローなので、起票時の Status は `In Code Review` (レビュー待ち) になる。再 Refinement が必要なら `In Coding Progress` に戻して編集 → `In Code Review` に戻す。
+`agile-refine-implementation-plan` の Implementation Plan Issue 起票ステップは **Refinement 完了済みの内容で Implementation Plan Issue を起票** するフローなので、起票時の Status は `In Code Review` (レビュー待ち) になる。再 Refinement が必要なら `In Coding Progress` に戻して編集 → `In Code Review` に戻す。
 
-### Plan / Task 起票の前提条件 (Story Status Hard gate)
+### Plan / Task 起票の前提条件 (親 Story Status Gate)
 
-Implementation Plan / Task の起票は **親 Story が `Ready` 以降であることが前提**。`Ready` 未満 (`In Planning` / `In Plan Refinement` / `In Plan Review`) の Story から Plan / Task を起票すると、Sprint View に「親 Story 不在の Plan/Task」が並ぶ不整合が起きるため、起票スキル側で **Hard gate** を設けて拒否する設計:
+Implementation Plan / Task の起票は **親 Story が `Ready` 以降であることが前提**。`Ready` 未満 (`In Planning` / `In Plan Refinement` / `In Plan Review`) の Story から Plan / Task を起票すると、Sprint View に「親 Story 不在の Plan/Task」が並ぶ不整合が起きるため、起票スキル側でゲートを設けて防ぐ。本節が判定表・適用モードの canonical であり、各起票スキルは「どの適用モードを使うか + 本節への参照 + スキル固有差分」だけを書く。
 
-- `agile-refine-implementation-plan` **Step 1** — Plan 起票前に親 Story Status を確認。`Ready` 未満なら中断、`/agile-refine-story` を案内
-- `agile-decompose-task-from-implementation-plan` **Step 1** — 軽量モード (Story → Task 直接) で Hard gate。Plan ベースモードは Soft gate (警告のみ、Plan 存在自体が過去 Ready の証拠なので)
-- `agile-create-issue` **Step 4** — 上流をバイパスされたときのセーフティネット
+#### 判定表 (完全版)
+
+`gh project item-list <NUMBER> --owner <ORG> --format json | jq` で親 Story の現在の Project Status を取得して判定する (複数アプリ運用時は `[app-name]` で対象 JSON を切り替える):
+
+| 親 Story Status | 動作 |
+|---|---|
+| `Ready` / `In Coding Progress` / `In Code Review` | 起票へ進む |
+| `In Planning` / `In Plan Refinement` / `In Plan Review` | 適用モードに従い**中断** (Hard gate) または**警告** (Soft gate / セーフティネット)。`AskUserQuestion` で確認: 「Story Refinement を完了させる (Recommended)」→ `/agile-refine-story` を案内して終了、「それでも起票」→ 緊急対応の例外として「Sprint Board に親 Story 不在の Plan/Task が並ぶリスクがある」を明示してから続行 |
+| `Awaiting sprint review` | **起票拒否**。受け入れ確認中の Story に新 Plan/Task を加えるのは設計上 NG。「先に `/agile-sprint-review` を実行して Story を Done または In Coding Progress に確定してから再度起票してください」と案内して中断 |
+| `Done` | **起票拒否**。Done = 確定済みの Story に追加実装が必要なら別 Story を立てる。「`Done` の Story には新規 Plan/Task を起票できません。別 Story を起こすか、Story を再 open して In Coding Progress に戻してください」と案内して中断 |
+| Project に未追加 / Status 未設定 | エラーを案内して中断 (Project への手動追加 or `/agile-setup-project` 再実行を促す) |
+
+`Awaiting sprint review` / `Done` の起票拒否は **適用モードに関わらず共通** (例外なし)。
+
+#### 3 つの適用モード
+
+| 適用モード | 意味 | 適用箇所 |
+|---|---|---|
+| **Hard gate** | `Ready` 未満なら**中断が既定**。ユーザーが `AskUserQuestion` で例外 (「それでも起票」) を明示的に選んだ場合のみ続行 | `agile-refine-implementation-plan` の親 Story Status Hard gate ステップ (Plan 起票前) / `agile-decompose-task-from-implementation-plan` の入力種別判定ステップの**軽量モード** (Story → Task 直接起票) |
+| **Soft gate** | **原則続行**。Plan が既に起票されている = 過去のある時点で Story が `Ready` 以降だった証拠なので中断を既定にしない。ただし戻し操作などで `Ready` 未満に戻されているケースは異常なので、警告ログ + `AskUserQuestion` で「Story Status を `Ready` 以上に戻してから続行 / それでも起票」をユーザー判断 | `agile-decompose-task-from-implementation-plan` の入力種別判定ステップの **Implementation Plan ベースモード** |
+| **セーフティネット** | 上流スキルの Hard gate が効いている前提の**二重防御**。`Ready` 未満なら警告ログ + `AskUserQuestion` で「Story Refinement を完了させる / それでも起票」を確認。上流をバイパスして直接呼ばれた運用で機能する | `agile-create-issue` の親 Issue Status セーフティネットステップ (Plan/Task 起票時のみ。Epic 起票 = 親なし、Story 起票 = 親が Epic で Status を持たない、単独利用で親 Issue 未指定、は対象外) |
 
 これにより Sprint には常に「`Ready` 以降の Story」と「その配下の Plan/Task」しか並ばない。
 
 ### Story の `Ready` → `In Coding Progress` 自動遷移
 
-Hard gate を通過した起票では、Story は最初の Implementation Plan or Task が起票されたタイミングで `Ready` → `In Coding Progress` に遷移する。これにより Story 単体で「Refinement 完了済み・未着手」(Ready) と「実装フェーズ入り」(In Coding Progress) が判別できる。Backlog ビューでは Open Epic 配下の Story がライフサイクル全体にわたって見える。
+Gate を通過した起票では、Story は**最初の Implementation Plan or Task が起票されたタイミング**で `Ready` → `In Coding Progress` に遷移する。これにより Story 単体で「Refinement 完了済み・未着手」(Ready) と「実装フェーズ入り」(In Coding Progress) が判別できる。Backlog ビューでは Open Epic 配下の Story がライフサイクル全体にわたって見える。本節が起票スキルから参照される canonical。
 
-遷移を発火するスキル:
-- `agile-refine-implementation-plan` Step 15 後 — Implementation Plan Issue 起票完了時に親 Story が `Ready` なら遷移
-- `agile-decompose-task-from-implementation-plan` Step 5 後 — 最初の Task Issue 起票完了時に親 Story が `Ready` なら遷移 (既に `In Coding Progress` ならスキップ)
+遷移を発火するスキルとタイミング:
+
+- `agile-refine-implementation-plan` — Implementation Plan Issue 起票ステップの完了後
+- `agile-decompose-task-from-implementation-plan` — 最初の Task Issue 起票完了後。複数 Task をまとめて起票する場合も Status 更新コマンドは 1 回だけ実行する (一度遷移したら以降の Task 起票では更新不要)
+
+起票完了後に親 Story の現在 Status を確認して判定:
+
+| 現在の親 Story Status | 処理 |
+|---|---|
+| `Ready` | `In Coding Progress` に更新 (Plan or 最初の Task が作成された = 実装フェーズ入り) |
+| `In Coding Progress` 以降 | 何もしない (再 Refinement で Plan を作り直すケース / Implementation Plan 経由で既に遷移済み / 2 回目以降の Task 起票) |
+| `Ready` 未満 (`In Plan Refinement` 等) | 警告のみ。Refinement 未完了で起票が進むのは異常ケース |
+
+更新コマンド: `bash ~/.claude/skills/agile-update-skills/scripts/update-issue-status.sh <story-issue-number> "In Coding Progress" [app-name]`。失敗時はリトライ 1 回、それでも失敗すれば手動更新を案内して作業を続行する (Status 更新で本作業をブロックしない)。
 
 既存 Story (新ルール導入前から `Ready` のまま実装が進んでいるもの) は遡及書き換えしない。新規 Story から新ルールを適用する。
 
@@ -148,7 +211,7 @@ Hard gate を通過して実装が進み、Story 配下の Plan/Task が全 Done
 
 - skill 内即時パス (Plan/Task Done と同時に親 Story を check) は持たない
 - 理由: Status を Done に変える経路が複数あり (PR merge による issue close → `Item closed` Workflow で Status=Done、手動 UI、`update-issue-status.sh`)、特に PR merge ルートは skill から検知できない。すべてのルートをフックすると複雑になるので、検知タイミングを `/agile-sprint-review` 起動時の 1 箇所に集約する設計
-- `/agile-sprint-review` の Step 1 で `In Coding Progress` の Story を全件 scan し、`check-story-completion.sh <story-number>` を呼ぶ。子が全 Done だった Story は自動で `Awaiting sprint review` に遷移する
+- `/agile-sprint-review` の取りこぼし回収 (lazy scan) ステップで `In Coding Progress` の Story を全件 scan し、`check-story-completion.sh <story-number>` を呼ぶ。子が全 Done だった Story は自動で `Awaiting sprint review` に遷移する
 
 これにより「普段は何も起きない、レビューしようと skill を叩いた瞬間に揃う」設計が成立する。
 
@@ -184,9 +247,9 @@ Story Refinement 後、Implementation Plan を作るか軽量パス (Story 直�
 
 | スキル | 判定タイミング |
 |--------|---------------|
-| `agile-refine-story` Step 9 | Refinement の最後 (次スキル案内) |
-| `agile-refine-implementation-plan` Step 2 | Implementation Plan スキル呼び出し直後 (副チェック) |
-| `agile-decompose-task-from-implementation-plan` Step 1 | Task 起票スキル呼び出し時 (入力種別判定) |
+| `agile-refine-story` (Implementation Plan 必要性判定ステップ) | Refinement の最後 (次スキル案内) |
+| `agile-refine-implementation-plan` (副チェックステップ) | Implementation Plan スキル呼び出し直後 (副チェック) |
+| `agile-decompose-task-from-implementation-plan` (入力種別判定ステップ) | Task 起票スキル呼び出し時 (入力種別判定) |
 
 判定基準は team-context.json preset で補正される (軽量は Implementation Plan 不要寄り、集中は Implementation Plan 必要寄り)。
 
@@ -214,9 +277,9 @@ Story Refinement では PdO + QA メイン、Implementation Plan Refinement で�
 | Issue Type "Epic" / "Story" / "Implementation Plan" / "Task" が選択肢に出ない | Organization Settings → Planning → Issue types で 4 種類すべて登録 |
 | 同梱テンプレートを使った後の登録確認が毎回出る | 仕様。No を選んだ場合は次回フォールバック使用時にも確認する。Yes でリポジトリに登録すれば、以降は自動でリポジトリ側のテンプレが使われる |
 | Implementation Plan Issue が `In Planning` / `In Plan Refinement` / `In Plan Review` に遷移しそうになる | Implementation Plan は Task と同じ 4 Status (Ready / In Coding Progress / In Code Review / Done) を使う。`In Planning` / `In Plan Refinement` / `In Plan Review` は Story 専用 |
-| 軽量 Story なのに Implementation Plan が作られた | `agile-refine-implementation-plan` Step 1 副チェックを使う。「不要では?」の問いに「不要」と答える |
-| Story が `Ready` のまま Task 起票が進んでいる | Implementation Plan 起票 / 最初の Task 起票時の自動遷移が失敗している。`agile-refine-implementation-plan` Step 15 後 または `agile-decompose-task-from-implementation-plan` Step 5 後の Status 更新コマンドが正常終了したか確認、必要なら手動で In Coding Progress に更新 |
-| Backlog ビューに Done な Story や Epic が残り続ける | 本フローでは Story Done でも close せず Backlog に残す設計 (Epic close 時に cascade close する)。Epic 配下の全 Story が Done になったら `/agile-sprint-review` の Step 6 で Epic close 可否を確認 → 承認で Epic + 配下 Story を cascade close → Backlog から外れる |
+| 軽量 Story なのに Implementation Plan が作られた | `agile-refine-implementation-plan` の副チェックステップを使う。「不要では?」の問いに「不要」と答える |
+| Story が `Ready` のまま Task 起票が進んでいる | Implementation Plan 起票 / 最初の Task 起票時の自動遷移が失敗している。`agile-refine-implementation-plan` の Implementation Plan Issue 起票ステップ後 または `agile-decompose-task-from-implementation-plan` の Task Issue 作成ステップ後の Status 更新コマンドが正常終了したか確認、必要なら手動で In Coding Progress に更新 |
+| Backlog ビューに Done な Story や Epic が残り続ける | 本フローでは Story Done でも close せず Backlog に残す設計 (Epic close 時に cascade close する)。Epic 配下の全 Story が Done になったら `/agile-sprint-review` の Epic close 確認ステップで Epic close 可否を確認 → 承認で Epic + 配下 Story を cascade close → Backlog から外れる |
 
 ---
 
