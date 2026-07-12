@@ -12,12 +12,8 @@ description: "agile-* スキル群を動かすための GitHub Project (v2) を�
 `agile-*` スキル群が前提とする GitHub Project (v2) の構成を、対話で 1 回流すだけで揃える。やる範囲は次のとおり:
 
 - Issue Type の登録確認 (Epic / Story / Implementation Plan / Task)
-- GitHub Project (v2) の用意 — **3 経路**:
-  - **Template からコピー (Recommended)**: `mrtry-lab/Agile Project Sample` を copyProjectV2 で複製。Status 8 options / Iteration field 180 日 / 3 Views / Workflows が初期状態で揃った Project が一発で立ち上がる
-  - 新規作成: 空 Project を作って Status / Iteration field / Workflows / Views を手動で組み立てる (template 不使用)
-  - 既存 Project の取り込み: 手動で構成済みの Project を確認、不足分だけ補完
-- 引き継ぎ状況の自動チェック (template 経路) — Status options / Iteration field / Workflows / Views を skill が検査
-- 不足項目だけ手動 setup の fallback に降りる
+- GitHub Project (v2) の用意 — **3 経路** (Template からコピー (Recommended) / 新規作成 / 既存 Project の取り込み)。詳細は Step 4
+- 引き継ぎ状況の自動チェック — Status options / Iteration field / Workflows / Views を skill が検査し、不足項目だけ該当 Step に降りる
 - `shared/references/github-projects.json.template` からプロジェクト固有値を埋めて `.claude/skills/references/github-projects.json` を生成
 
 ## When to Use
@@ -35,28 +31,30 @@ description: "agile-* スキル群を動かすための GitHub Project (v2) を�
 
 ```mermaid
 flowchart TB
-  pre["1. 前提チェック\n(gh auth, Org 権限)"]
+  pre["1. 前提チェック"]
   it["2. Issue Type 確認"]
-  ctx["3. チームコンテキスト\nヒアリング"]
+  ctx["3. チームコンテキストヒアリング"]
   proj_ask["4. Project 用意 (3 択)"]
-  template["4a. Template コピー\n(copyProjectV2 + 引き継ぎチェック)"]
-  new_proj["4b. 新規作成 (空 Project)"]
-  existing_proj["4c. 既存 Project 取り込み"]
-  status["5. Status オプション登録 (8 つ)\n+ Iteration field 作成 (180 日固定)"]
-  done["6. Workflows 設定\n(Item closed ON / Auto-add to project OFF / Auto-close issue OFF)"]
-  views["7. ビュー作成案内\n(Backlog / Sprint / Overview)"]
+  template["4a. Template からコピー\n(copyProjectV2 + 引き継ぎチェック)"]
+  new_proj["4b. 新規作成 (Template 不使用)"]
+  existing_proj["4c. 既存 Project を取り込む\n(assert で不足検出)"]
+  status["5. Status オプション登録\n+ Iteration フィールド作成"]
+  wf["6. Workflows 設定"]
+  views["7. 推奨ビュー作成案内\n(Backlog / Sprint / Overview)"]
   refs["8. shared references 生成"]
-  docs["9. agile-update-skills\n委譲 (スキル + ドキュメント一括取得)"]
-  smoke["10. 動作確認\n(Smoke Test)"]
+  docs["9. agile-* スキルと\nドキュメントの一括取得"]
+  smoke["10. 動作確認 (Smoke Test)"]
   summary["11. 完了サマリー"]
 
   pre --> it --> ctx --> proj_ask
   proj_ask -->|Template| template
   proj_ask -->|新規| new_proj --> status
-  proj_ask -->|既存| existing_proj --> status
+  proj_ask -->|既存| existing_proj
   template -->|全 OK| refs
   template -->|不足あり| status
-  status --> done --> views --> refs
+  existing_proj -->|全 OK| refs
+  existing_proj -->|不足あり| status
+  status --> wf --> views --> refs
   refs --> docs --> smoke --> summary
 ```
 
@@ -122,104 +120,22 @@ bash <skill-dir>/scripts/assert-issue-types.sh --org <ORG>
 
 agile-* スキル群の閾値（タイムボックス・Epic 同時数・ペルソナ数など）はチームの稼働状況に依存する。フルタイムチームと副業チームで同じ閾値を使うと、前者は緩すぎ、後者は厳しすぎになる。本ステップで前提を聞き取って `~/.claude/skills/references/team-context.json`（または利用先プロジェクトの `.claude/skills/references/team-context.json`）に保存し、各 agile-* スキルが参照できるようにする。
 
-### ヒアリング項目
+### ヒアリング項目 (Q1-Q8)
 
-ヒアリングはすべて `AskUserQuestion` を使い、**質問本文 + 各選択肢の具体例** を必ず添える。「USE_CASE / LAYER / ...」のような技術キーで聞き返さない — ユーザーは初見でその語を知らない前提。各質問の前に「なぜ聞くか」「答えが skill 全体にどう効くか」を 1 文補足する。
-
-#### Q1. チーム体制
-
-> 「このプロダクトに継続的に手を入れるチームの体制を教えてください。これでプリセット (タイムボックスや同時並行 Epic 数の上限など) のデフォルト値が決まります」
-
-`AskUserQuestion`:
-
-| label | description |
-|---|---|
-| 全員フルタイム | このプロダクトの開発が本業。1 日 6-8h 程度を割ける |
-| フルタイム + 副業 (混合) | コア担当はフルタイム、サポートが副業 / 業務委託 |
-| 全員副業 / 隙間時間 | 本業の合間に進める。1 人あたり週 5-10h 程度 (Recommended for 個人プロジェクト) |
-
-#### Q2. メンバー数 (テキスト)
-
-> 「現在このプロダクトに関わっている人は何人ですか? (1 人でも OK)」
-
-自由入力。
-
-#### Q3. 週合計稼働時間 (テキスト)
-
-> 「チーム全員の稼働を足して、1 週間でだいたい何時間ぐらいになりますか? 厳密でなくて、感覚で大丈夫です」
-
-例も提示: 「副業 3 人 × 5h なら 15h」「フルタイム 2 人 + 副業 1 人 × 5h なら 85h」
-
-→ Q1 + Q3 でプリセット (軽量 / 標準 / 集中) を自動判定:
-
-| プリセット | 想定稼働 | 主な閾値 |
+| # | 質問 | 形式 |
 |---|---|---|
-| **軽量** | 週 20h 以下 / 副業中心 | Epic 2-3、ペルソナ 1-2、refine 25-30 分、Vision 30-60 分 |
-| **標準** | 週 40-80h / 混合 | Epic 5-7、ペルソナ 2-3、refine 30-60 分、Vision 60-90 分 |
-| **集中** | 週 100h 以上 / フルタイム中心 | Epic 10+、ペルソナ 3-5、refine 60-90 分、Vision 2-3 時間 |
+| Q1 | チーム体制 (フルタイム / 混合 / 副業) | `AskUserQuestion` |
+| Q2 | メンバー数 | テキスト |
+| Q3 | 週合計稼働時間 — Q1 と合わせてプリセット (軽量 / 標準 / 集中) を自動判定 | テキスト |
+| Q4 | チーム固有事情 (任意) | テキスト |
+| Q5 | リポジトリ構成 (`MONOREPO` / `MULTI_REPO`) | `AskUserQuestion` |
+| Q6 | 機能実装の分割パターン (`USE_CASE` / `LAYER` / `COMPONENT` / `VERTICAL_SLICE` / `CUSTOM`) | `AskUserQuestion` |
+| Q7 | 基盤・インフラ系改修の扱い (`INLINE` / `SEPARATE_PR` / `N_A`) | `AskUserQuestion` |
+| Q8 | Task 1 個 = 何か (人間語 1 行) | テキスト |
 
-判定結果をユーザーに提示し、AskUserQuestion で「この設定で進めてよいか / 別のプリセットに切り替えるか」を確認。
+**MANDATORY**: ヒアリングを始める前に `Read` で `<skill-dir>/references/team-hearing.md` を読み込むこと。質問文・選択肢の具体例・プリセット判定表・聞き方の共通ルール (技術キーで聞き返さない等) はすべてそこに定義されており、本書の一覧だけを頼りに自分の言葉で質問しない。
 
-#### Q4. チーム固有事情 (テキスト、任意)
-
-> 「他にチーム特有の事情があれば教えてください。例: 時差 (国内のみ / EU と JP / etc)、拠点 (全員リモート / 一部出社)、スキル偏り (フロント中心、BE は外部協力者依存)、その他 (育休復帰予定など)。なければスキップで OK」
-
----
-
-#### タスク分割単位 (3 問)
-
-> 「ここからは『1 PR の単位』をどう切るかを聞きます。これによって、後で Story を Implementation Plan / Task に分解するときの粒度のデフォルトが決まります。」
-
-##### Q5. リポジトリ構成
-
-> 「このプロダクトのコードは 1 つのリポジトリにまとまっていますか? それとも FE / BE などで分かれていますか?」
-
-`AskUserQuestion`:
-
-| label | description |
-|---|---|
-| 1 つにまとまっている (モノレポ) | フロントエンド・バックエンドが同じリポジトリ内のサブディレクトリ。1 つの PR で BE+FE 両方を変更できる |
-| 複数に分かれている | 例: `my-app-web` / `my-app-api` のように別々のリポジトリ。1 つの PR は 1 リポジトリ内に閉じる |
-
-(値: `MONOREPO` / `MULTI_REPO`)
-
-##### Q6. 機能実装の分割パターン
-
-> 「1 つの『ユーザーが使う機能 (= Story)』を実装するとき、どういう単位で PR を切るのが自然ですか?」
-
-`AskUserQuestion` (Q5 の回答に応じて推奨を Recommended マークで提示):
-
-| label | description |
-|---|---|
-| ユースケース単位 (Recommended for モノレポ) | 「メモを保存する」のような 1 ユースケースを BE+FE まとめて 1 PR にする。モノレポで自然 |
-| レイヤ単位 (Recommended for マルチレポ) | バックエンド側の PR・フロントエンド側の PR・モバイル側の PR と、技術レイヤ別に切る。リポジトリが分かれていると物理的にこれになる |
-| コンポーネント / サービス単位 | `UserService` を追加、`OrderRepository` を改修、のように 1 つのサービス / モジュール単位で切る。DDD / マイクロサービス / モジュラモノリス向き |
-| バーティカルスライス (薄く縦切り) | 「バリデーション部分だけを BE+FE 横断で 1 PR」「エラー表示まわりだけを 1 PR」のように機能の薄い縦切り。TDD で 1 PR を半日サイズに厳格に保ちたいチーム向き |
-| 上記のどれでもない / 独自運用 | 自由記述。混在パターン (例: 通常は USE_CASE、Infra だけ別 PR) などはここで具体的に書く |
-
-(値: `USE_CASE` / `LAYER` / `COMPONENT` / `VERTICAL_SLICE` / `CUSTOM`)
-
-##### Q7. 基盤・インフラ系改修の扱い
-
-> 「DB マイグレーション、Terraform、IAM 設定変更みたいなインフラ系の変更は、機能 PR と一緒にしますか? それとも別 PR にしますか?」
-
-`AskUserQuestion`:
-
-| label | description |
-|---|---|
-| 機能 PR に含める (まとめて 1 PR) | 例: メモ保存機能の PR の中に migration ファイルも入る。MVP 期で Infra をほぼ触らない、もしくは安定運用前 |
-| インフラ変更だけ別 PR にする | DB migration / Terraform / IAM などは独立した PR にして、機能 PR とは切り離す。本番運用中でロールバック単位を分けたい時にこっち |
-| 該当しない (Infra 改修が発生しないプロダクト) | フロントエンドだけ、SaaS フル活用でインフラを書かない、など。Q5-Q6 でも `Infra` のレイヤが出てこないチーム |
-
-(値: `INLINE` / `SEPARATE_PR` / `N_A`)
-
-##### Q8. Task 1 個 = 何か (人間語、テキスト)
-
-> 「最後に、ここまでの回答を人間語で 1 行にまとめてください。後で Story を Task に分解するスキルがこの 1 行を引用します。例: 『1 ユースケース分の BE+FE 統合 PR、ただし DB migration は別 PR』、『BE / FE / Mobile のいずれかの 1 レイヤ』」
-
-(値: `task_unit_description`)
-
-ヒアリングが終わったら、Step 8 の shared references 生成で `team-context.json.template` をベースに値を埋めて配置する。
+ヒアリングが終わったら、回答値を次のスクリプトに渡して `team-context.json` を配置する。
 
 ### team-context.json.template の取得とプレースホルダ置換
 
@@ -245,8 +161,7 @@ bash <skill-dir>/scripts/generate-team-context.sh ... --app fieldnote
 - `--repo-type` / `--task-split` / `--infra` / `--task-unit-desc` はヒアリング結果をそのまま渡す
 - 単一アプリのときは出力先デフォルト `.claude/skills/references/team-context.json`、`--app <name>` 指定時は `team-context.<name>.json`
 - 同一リポジトリで複数アプリを扱う場合は、Step 1 でアプリ識別子を確認しておき、ここで `--app` に渡す (詳細はリポジトリルートの `CLAUDE.md` 参照)
-
-スクリプトは GNU sed / BSD sed を自動判別し、最後にプレースホルダ未置換が残っていないかチェックする。
+- スクリプトはプレースホルダ未置換が残っていないかを終端でチェックする (`generate-github-projects-ref.sh` と同じ挙動、Step 8 参照)
 
 ### 設定なしでも動く（軽量プリセットがデフォルト）
 
@@ -325,31 +240,15 @@ skill 側は条件分岐で必要な Step だけを通す。揃った項目は�
 
 ### Step 4b: 新規作成 (Template 不使用)
 
-```bash
-gh project create \
-  --owner <ORG> \
-  --title "<Project Name>"
-```
-
-出力から `Project URL` と `Project Number` を控える。その後 **Step 5 / 6 / 7 を全て通す** 必要がある。
+`gh project create --owner <ORG> --title "<Project Name>"` で空 Project を作り、出力の `Project URL` / `Project Number` を控える。その後 **Step 5 / 6 / 7 を全て通す** 必要がある。
 
 ### Step 4c: 既存 Project を取り込む
 
-```bash
-gh project list --owner <ORG>
-```
-
-一覧から対象を選んでもらい、その Number を控える。Step 4a-3 と同じ 4 つの assert スクリプト (`assert-status-options.sh` / `assert-iteration-field.sh` / `assert-workflows.sh` / `assert-views.sh`) を流して不足項目を検出 → 該当 Step (5/6/7) だけ降りる、という流れが楽。
+`gh project list --owner <ORG>` の一覧から対象を選んでもらい、その Number を控える。Step 4a-3 と同じ 4 つの assert スクリプト (`assert-status-options.sh` / `assert-iteration-field.sh` / `assert-workflows.sh` / `assert-views.sh`) を流して不足項目を検出 → 該当 Step (5/6/7) だけ降りる。全 OK なら Step 8 へ直行。
 
 ### Project ID と Status Field ID を取得 (4b / 4c の場合)
 
-```bash
-gh project field-list <NUMBER> --owner <ORG> --format json
-```
-
-出力から以下を控える:
-- Project ID (後で `gh project field-create` 等で使う)
-- Status フィールドが存在するか (あれば既存 Option を取り込み、なければ Step 5 で作成)
+`gh project field-list <NUMBER> --owner <ORG> --format json` の出力から Project ID と Status フィールドの有無を控える (Status フィールドがあれば既存 Option を取り込み、なければ Step 5 で作成)。
 
 ---
 
@@ -387,54 +286,13 @@ Sprint View は `iteration:@current` でスコープする設計なので、Proj
 
 #### Iteration field 作成
 
-GraphQL `createProjectV2Field` + `updateProjectV2Field` で Iteration field を作り、初回 iteration を生成する。**Web UI でも作れる** が、duration / iterations を一発で埋めるなら GraphQL が早い:
+同梱スクリプトで実行 (createProjectV2Field + 初回 iteration "Iteration 1" の生成を一括処理。start-date は今日、duration は 180 日がデフォルト):
 
 ```bash
-START_DATE=$(date -u +%Y-%m-%d)  # 今日を起点
-DURATION_DAYS=180                 # 固定 (半年)
-
-# 1. Iteration field 作成 (iterations は空で OK)
-FIELD_RESPONSE=$(gh api graphql -f query='
-  mutation($p: ID!, $start: Date!, $dur: Int!) {
-    createProjectV2Field(input: {
-      projectId: $p
-      dataType: ITERATION
-      name: "Iteration"
-      iterationConfiguration: {
-        startDate: $start
-        duration: $dur
-        iterations: []
-      }
-    }) {
-      projectV2Field { ... on ProjectV2IterationField { id } }
-    }
-  }' -f p="$PROJECT_ID" -f start="$START_DATE" -F dur="$DURATION_DAYS")
-
-ITERATION_FIELD_ID=$(echo "$FIELD_RESPONSE" | jq -r '.data.createProjectV2Field.projectV2Field.id')
-
-# 2. 初回 iteration "Iteration 1" を生成 (1 つだけ。future iteration は pre-create しない)
-ITERATION_RESPONSE=$(gh api graphql -f query='
-  mutation($f: ID!, $start: Date!, $dur: Int!) {
-    updateProjectV2Field(input: {
-      fieldId: $f
-      iterationConfiguration: {
-        startDate: $start
-        duration: $dur
-        iterations: [{ startDate: $start, duration: $dur, title: "Iteration 1" }]
-      }
-    }) {
-      projectV2Field {
-        ... on ProjectV2IterationField {
-          configuration { iterations { id title startDate } }
-        }
-      }
-    }
-  }' -f f="$ITERATION_FIELD_ID" -f start="$START_DATE" -F dur="$DURATION_DAYS")
-
-CURRENT_ITERATION_ID=$(echo "$ITERATION_RESPONSE" | jq -r '.data.updateProjectV2Field.projectV2Field.configuration.iterations[0].id')
+eval "$(bash <skill-dir>/scripts/setup-iteration-field.sh --project-id "$PROJECT_ID")"
 ```
 
-`ITERATION_FIELD_ID` と `CURRENT_ITERATION_ID` を控える。Step 8 でプレースホルダ置換に使う。
+`ITERATION_FIELD_ID` / `CURRENT_ITERATION_ID` が env-var 形式で出力されるので `eval` で取り込み、Step 8 のプレースホルダ置換に使う。`exit 2` (field 作成失敗) / `exit 3` (初回 iteration 生成失敗) はエラー内容を提示して中断。
 
 **future iteration は pre-create しない**: 180 日経って current iteration の期限が切れた時、`@current` は空になる (= Sprint Board 空)。次 iteration が必要になったら手動で作成する運用。これで「ユーザー操作以外で Story が動かない」設計が成立する。
 
@@ -452,37 +310,11 @@ GitHub Projects v2 の Workflow API は読み取り限定 (`deleteProjectV2Workf
 
 **Claude が browser で操作する** のが既定。実行前に `AskUserQuestion` でユーザーに「これから browser で Workflows 設定 (Item closed を有効化、Auto-add to project / Auto-close issue を無効化) を実行します。よろしいですか?」を確認してから着手する。
 
-`Read` で `<skill-dir>/references/browser-workflows.md` を読み込み、`<ORG>` / `<NUMBER>` を実値に置換して browser を操作。完了後、各 Workflow の有効/無効状態を screenshot で確認。
+`Read` で `<skill-dir>/references/browser-workflows.md` を読み込み、`<ORG>` (Step 1 で確認した Owner) / `<NUMBER>` (Step 4 で確認した Project Number) を実値に置換して browser を操作。完了後、各 Workflow の有効/無効状態を screenshot で確認。
 
-それでも手動が必要な場合 (組織ポリシーで Workflow が使えない等) は **C 案: 手動運用** を選ぶ:
+**手動 fallback**: browser が利用できない場合は、同じ `references/browser-workflows.md` を `Read` し、URL・各 Workflow の ON/OFF 設定手順と理由をそのままユーザーに手動手順として提示する (SKILL.md 側には転記しない。設定値の正は指示書側)。
 
-| 選択肢 | 内容 |
-|---|---|
-| 手動運用に切り替え (Workflow は使わない) | Status 更新は手動で行う運用に。完了サマリーに「手動運用」と記載 |
-
-#### 手動 fallback の案内
-
-Step 3 で取得した Owner と Project Number を使って URL を組み立てる:
-
-> Workflows 設定ページを開いてください:
-> https://github.com/orgs/<ORG>/projects/<NUMBER>/workflows
->
-> **有効化する 1 つ** (Edit → 保存 → Turn on):
->
-> 1. **Item closed** — Issue/PR がクローズされたら Status を Done に自動遷移
->    - Action: `Set Status = Done`
->    - 効果: PR マージ → Issue close → Status が Done に同期 (片方向)
->
-> **無効化する 2 つ** (デフォルトで有効なら OFF にする):
->
-> 2. **Auto-add to project** — Issue/PR を自動的に Project に追加する Workflow
->    - 理由: agile-* スキル群は `agile-create-issue` で **明示的に Project に追加 + 適切な初期 Status を設定** する設計
->    - Auto-add を有効化すると、skill 経由でない Issue (gh / Web UI 直作成) も流入し、初期 Status が未設定 / 親 Issue リンクなしで Backlog に乗ってノイズになる
->
-> 3. **Auto-close issue** — Status=Done で issue を auto-close する Workflow
->    - 理由: Story を Done にしても Backlog View に残しておきたい (Epic close 時に cascade close する設計)
->    - これが ON だと Story Done で即 issue close → Backlog から消える → `/agile-sprint-review` の Step 6 (Epic close 確認) が動かなくなる
->    - Plan/Task の close は PR merge の「Closes #N」リンクで GitHub 標準機能として行われるので、この Workflow を OFF にしても影響なし
+それでも Workflow が使えない場合 (組織ポリシー等) は **手動運用に切り替え** を選ぶ: Status 更新は手動で行う運用にし、完了サマリーに「手動運用」と記載する。
 
 ---
 
@@ -494,38 +326,9 @@ Step 3 で取得した Owner と Project Number を使って URL を組み立て
 
 **Claude が browser で操作する** のが既定。実行前に `AskUserQuestion` でユーザーに「これから browser で 3 つのビュー (Backlog / Sprint / Overview) を作成します。よろしいですか?」を確認してから着手する。
 
-`Read` で `<skill-dir>/references/browser-views.md` を読み込み、`<ORG>` / `<NUMBER>` を実値に置換して browser を操作。指示書には既存 View の削除 / Parent issue フィールド存在チェック / Backlog / Sprint / Overview の 3 View 作成が含まれる。完了後、各 View URL を skill 呼び出し元に返す。
+`Read` で `<skill-dir>/references/browser-views.md` を読み込み、`<ORG>` (Step 1 で確認した Owner) / `<NUMBER>` (Step 4 で確認した Project Number) を実値に置換して browser を操作。指示書には既存 View の削除 / Parent issue フィールド存在チェック / Backlog / Sprint / Overview の 3 View 作成 (Layout / Group by / Filter / Show hierarchy の設定値含む) が含まれる。完了後、各 View URL を skill 呼び出し元に返す。
 
-#### 手動 fallback の案内
-
-Step 4 で取得した Owner と Project Number を使って URL を組み立て、ユーザーに直接ジャンプしてもらう:
-
-> Project ページを開いてください:
-> https://github.com/orgs/<ORG>/projects/<NUMBER>
->
-> まず、**デフォルトで作られている View (例: `View 1`, `Table` など) をすべて削除** してください (View タブで右クリック → Delete view)。最終的に Backlog / Sprint / Overview の 3 つだけが残る状態にします。
->
-> 続いて、上部のビュータブの「+」→「New view」で以下 3 つを作成してください:
->
-> **Backlog** (Layout: Board)
-> - Group by: **Parent issue** (Epic ごとに swimlane が並ぶ)
-> - Filter: `is:open status:"In Planning","In Plan Refinement","In Plan Review","Ready","In Coding Progress","Done" type:"Story"`
->
-> **Sprint** (Layout: Board)
-> - Group by: **Parent issue** (Story ごとに swimlane が並ぶ)
-> - Filter: `iteration:@current status:"Ready","In Coding Progress","In Code Review","Done" type:"Implementation Plan","Task"`
->
-> Sprint は **current iteration スコープ**。Plan/Task の open/closed には依存しないので、PR merge で Task が closed になっても current iteration の間は Sprint Done 列に残り続ける。次 iteration に入った瞬間に前 iteration の subtree は Sprint から自動で消える。closed Story の swimlane が居残る問題はこの設計で発生しなくなる。
->
-> **Overview** (Layout: Table)
-> - Group by: **Type**
-> - Filter: (空 = 全件、is:open は付けない)
-> - Show hierarchy: **On**
-> - 表示フィールド: Title / Type / Status / Sub-issues progress
->
-> Overview は **全件俯瞰** が役割。closed / Done / archived 以外の全 Issue を Type 別の階層 Table で見せるので、Filter は意図的に空にする。
->
-> ⚠️ Parent issue フィールドが Project に追加されていない場合は、Project Settings (`https://github.com/orgs/<ORG>/projects/<NUMBER>/settings`) → New field → Parent issue を追加する。
+**手動 fallback**: browser が利用できない場合は、同じ `references/browser-views.md` を `Read` し、各 View の設定値 (Filter 文字列含む) と補足説明をそのままユーザーに手動手順として提示する。Filter 文字列は指示書の記載が正で、SKILL.md 側には転記しない (二重管理でズレるため)。
 
 ---
 
@@ -734,7 +537,7 @@ URL: `https://github.com/orgs/<ORG>/projects/<NUMBER>/views/<OVERVIEW_VIEW>`
 - Table レイアウトで全 Issue が Group by Type で並ぶ (Epic / Story / Implementation Plan / Task の各セクション)
 - Show hierarchy が On なので Epic 配下の Story、Story 配下の Plan/Task がツリーで折りたたみ可能
 - Sub-issues progress 列で各 Issue の完了率が見える (例: Epic は `1/1 100%`、Story は `1/2 50%` 等)
-- `is:open` フィルタが効いて closed Issue は出ない
+- Filter は空 (全件表示) なので、closed / Done の Issue も含めて Type 別階層に表示される
 
 **結果統合 (主エージェント)**
 
@@ -762,7 +565,7 @@ bash ~/.claude/skills/agile-update-skills/scripts/update-issue-status.sh <task-n
 | Close だけする | 一覧から消えるが、検索可能な状態で残す |
 | 何もしない | smoke-test ラベルで後から手動 cleanup する |
 
-選択に応じて実行 (例: `gh issue close <N> --reason "not planned" --delete` を 4 件)。
+選択に応じて実行 (Close + delete する場合は 4 件それぞれに `gh issue close <N> --reason "not planned"` の後 `gh issue delete <N> --yes`。Close だけなら `gh issue close` のみ。`gh issue close` に `--delete` フラグは存在しないため、削除は別コマンド `gh issue delete` を使う)。
 
 ### 検証結果サマリー
 
@@ -823,9 +626,7 @@ NG があれば原因候補:
 
 ## 決定境界
 
-全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md`を参照。本スキル固有の人間承認ゲート:
-
-**Plan mode の活用**: 下記の人間承認ゲートのうち、Issue / PR / Project Status / Workflow など外部状態を変える操作の直前は `ExitPlanMode` 経由でユーザー承認を取る (Plan mode で計画提示 → ユーザーが承認/修正指示)。読み取り系・対話系のゲートは通常のテキスト確認で十分。
+全体マップと Plan mode 活用の定型（ExitPlanMode 経由の承認 / 読み取り系はテキスト確認）は `docs/agile-workflow/concepts/ai-decision-boundary.md` の「Plan mode の活用（各スキル「決定境界」節の共通定型）」を参照。本スキル固有の人間承認ゲート:
 
 - **Org 選択 / Issue Type 登録** — Web UI 操作のため完全に人間。AI は手順を案内するだけ
 - **Project 作成 vs 既存利用** — Step 4 の判断は人間。新規 Project URL を作るのは取り消しコストが高い操作
