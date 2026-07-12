@@ -9,7 +9,7 @@ description: "Task Issueを読み込み、XPペアプロ体制（ユーザー=�
 > 📋 **進捗管理**: Workflow が 5 つ以上の Step を持つ場合、各 Step を `TaskCreate` で起こし、着手時に `TaskUpdate` で `in_progress`、完了時に `completed` に遷移させる。途中中断時の再開ポイントが示せ、並列サブエージェント (Three Amigos 等) の進捗も可視化できる。
 > 📐 **不可逆操作の承認**: Issue 起票 / PR 作成 / Project Status 遷移 / Workflow 設定変更など外部状態を変える操作の前に、`ExitPlanMode` で計画を提示し人間の承認を取る (Plan mode 経由)。
 
-Task Issue → Plan mode 計画 → TDD 実装 → Draft PR + レビューコメント。
+Task Issue → Plan mode 計画 → TDD 実装 → Draft PR 作成（Draft PR とセルフレビューコメントの付与は `/agile-create-pull-request` に委譲）。
 
 **役割**: ユーザー = ナビゲーター（戦略判断）、Claude = ドライバー（コード記述）
 
@@ -30,14 +30,15 @@ Task Issue → Plan mode 計画 → TDD 実装 → Draft PR + レビューコメ
 
 ```mermaid
 flowchart TB
-  read["1. Task Issue 読み込み\nStatus → In Coding Progress"]
+  read["1. Task Issue 読み込み + 関連 Implementation Plan 確認\nStatus → In Coding Progress"]
   plan["2. 実装計画（Plan mode）"]
-  nav["3. ナビゲーター承認"]
-  impl["4. TDD 実装\n意味単位でコミット"]
-  verify["5. 検証"]
-  pr["6. /agile-create-pull-request\nDraft PR + レビューコメント"]
+  score["3. 品質スコアリング"]
+  nav["4. ナビゲーター承認"]
+  impl["5. TDD 実装\n意味単位でコミット"]
+  verify["6. 検証"]
+  pr["7. PR 作成\n/agile-create-pull-request に委譲"]
 
-  read --> plan --> nav
+  read --> plan --> score --> nav
   nav -- "承認" --> impl --> verify
   nav -- "修正指示" --> plan
   verify -- "失敗" --> impl
@@ -69,12 +70,7 @@ GitHub MCP の `issue_read` で Task Issue を読み込み、以下を確認:
 
 ## Step 2: 実装計画（Plan mode）
 
-Plan mode に入り、Task Issue の内容をもとに計画を起草する。
-
-1. **変更対象ファイル** — 技術メモの「対象モジュール」を起点にコードベースを探索
-2. **実装順序** — 意味のある単位（機能単位・レイヤー単位）でコミットできるよう構成
-3. **テスト戦略** — 振る舞い仕様の各行 → テストケースへのマッピング
-4. **ADR 準拠** — 技術メモの「関連 ADR」を読み込み設計制約を確認
+Plan mode に入り、Task Issue の内容をもとに計画を起草する。計画は **Step 3 の 6 観点を満たすよう** 起草する（変更対象ファイル特定・実装順序・テスト戦略・ADR 準拠・エスカレーション識別・完了条件の判定可能性）。技術メモの「対象モジュール」を起点にコードベースを探索し、「関連 ADR」を読み込んで設計制約を確認する。
 
 **技術メモが不足している場合**: コードベースを探索して補完し、発見した内容をナビゲーターに報告して確認を取る。
 
@@ -123,27 +119,23 @@ Plan mode を抜けてナビゲーターに計画のレビューを求める。�
 
 ## Step 6: 検証
 
-プロジェクトの CLAUDE.md（モノレポなら `apps/*/CLAUDE.md` 等）に記載されたコマンドでテスト・lint・型チェックを実行。Task Issue の完了条件チェックリストを照合。失敗 → 修正して再実行。
+プロジェクトの CLAUDE.md（モノレポなら `apps/*/CLAUDE.md` 等）記載のコマンドでテスト・lint・型チェックを実行し、Task Issue の完了条件チェックリストを照合する（失敗 → 修正して再実行）。
 
 ---
 
 ## Step 7: PR 作成
 
-`/agile-create-pull-request` スキルに委譲する。Draft PR 作成、テンプレート埋め、ステータス更新を実行。
+`/agile-create-pull-request` スキルに委譲する。Draft PR 作成、テンプレート埋め、ステータス更新に加え、Draft PR 作成直後の **セルフレビューコメント**（Claude が diff を読み直し、レビュワーが迷いそうな設計判断・トレードオフ・注意して見てほしい変更に PR インラインコメントを付与する）も委譲先の「セルフレビューコメント」Step で実行される。本スキルはセルフレビューコメントの実装を持たない。
 
 ---
 
 ## 決定境界
 
-全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md`を参照。本スキル固有の人間承認ゲート:
+全体マップと Plan mode の活用定型は `docs/agile-workflow/concepts/ai-decision-boundary.md` の「Plan mode の活用（各スキル「決定境界」節の共通定型）」を参照。本スキル固有の人間承認ゲート:
 
-**Plan mode の活用**: 下記の人間承認ゲートのうち、Issue / PR / Project Status / Workflow など外部状態を変える操作の直前は `ExitPlanMode` 経由でユーザー承認を取る (Plan mode で計画提示 → ユーザーが承認/修正指示)。読み取り系・対話系のゲートは通常のテキスト確認で十分。
-
-- **Plan mode の計画承認** — Step 4 のナビゲーター承認なしに Step 5 実装に進まない（既存の運用と一致）
+- **Plan mode の計画承認** — ナビゲーター承認 (Step 4) なしに TDD 実装 (Step 5) に進まない（既存の運用と一致）
 - **エスカレーション該当時の停止** — Step 5 のエスカレーション表に該当する状況（API 設計が必要 / ADR と矛盾 / 計画 2 倍超 / 仕様曖昧）は AI が独断せずナビゲーターに報告
 - **Draft PR 提出** — `/agile-create-pull-request` への委譲時。Ready 切り替えはそちらでさらに人間承認
-
-NEVER（次節）はこのゲートの違反を具体的に列挙している。
 
 ---
 
