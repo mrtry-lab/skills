@@ -13,10 +13,8 @@ docs/vision/README.md を対話的に作成・更新し、チームの前提認�
 
 ## When to Use
 
-- プロダクトの方向性を初めて定義するとき（新規作成）
-- 状況変化に応じてビジョンを見直すとき（更新）
-- チーム内で前提認知のズレを感じたとき
-- `/agile-craft-vision` で手動実行
+- プロダクトの方向性を初めて定義する（新規作成）/ 状況変化に応じて見直す（更新）とき
+- チーム内で前提認知のズレを感じたとき。`/agile-craft-vision` で手動実行
 
 ## When NOT to Use
 
@@ -34,45 +32,28 @@ docs/vision/README.md を対話的に作成・更新し、チームの前提認�
 
 ```mermaid
 flowchart TB
-  mode{"docs/vision/README.md\n存在する?"}
-  create["1. 新規: 5層を順に対話"]
-  update["1u. 更新: 変更層を特定"]
-  dialogue["2. 層ごとの問いかけ + 回答統合"]
-  write["3. docs/vision/README.md 生成/更新"]
-  review["4. ビジョン整合レビュー\n(サブエージェント)"]
-  done["5. チームレビュー依頼"]
+  step1["Step 1. モード判定\n(新規 / 更新)"]
+  step2["Step 2. 5層構造 — 対話ガイド"]
+  step3["Step 3. docs/vision/README.md 生成/更新"]
+  step4["Step 4. ビジョン整合レビュー + Strategy 点検\n(サブエージェント x 2 並列)"]
+  step5["Step 5. 品質スコアリング"]
+  step6["Step 6. チームレビュー依頼"]
 
-  mode -- No --> create --> dialogue
-  mode -- Yes --> update --> dialogue
-  dialogue --> write --> review --> done
+  step1 --> step2 --> step3 --> step4 --> step5 --> step6
 ```
 
-### モード判定
+## Step 1: モード判定
 
-- **新規作成**: `docs/vision/README.md` が存在しない、または空 → 5層すべてを順に対話
-- **更新**: 既存docs/vision/README.mdを読み込み → ユーザーに「どの層を見直したいか」を確認 → 該当層のみ対話
+- **新規作成**: `docs/vision/README.md` が存在しない、または空 → Step 2 で 5 層すべてを順に対話
+- **更新**: 既存 docs/vision/README.md を読み込み → ユーザーに「どの層を見直したいか」を確認 → 該当層のみ対話
 
-> 💡 Vision skill は **四半期〜半年で定期実行する** 想定で設計されている。市場・チーム・技術環境の変化に追従するために定期的に走らせる。Step 4 の Strategy 点検も毎回走るので、別途 Strategy レビューを呼ぶ必要はない。
+> 💡 Vision skill は **四半期〜半年で定期実行する** 想定で設計されている。Step 4 の Strategy 点検も毎回走るので、別途 Strategy レビューを呼ぶ必要はない。
 
-### `docs/vision/` ディレクトリの使い方
-
-`docs/vision/` は **人間が参考資料を整理しておく置き場**。Vision 本体は `docs/vision/README.md` のみで、他の skill (`/agile-create-epic` 等) もこのファイルだけを参照する。サブディレクトリや PDF などは Vision 策定時の根拠を **あとから人間が見返したいとき** のための保管場所:
-
-```
-docs/vision/
-├── README.md          # 本体。他 skill が読むのはここだけ
-├── references/        # 参考資料 (任意、自由構成)
-│   ├── user-interview-2026q1.md
-│   └── competitor-analysis.pdf
-└── research/          # 調査メモ (任意)
-    └── market-trends.pdf
-```
-
-このスキルはユーザーから対話で得た情報を元に `README.md` を作る。参考資料は **AI が自動 ingestion するのではなく**、ユーザーが必要に応じて対話の中で明示的に引用する想定 (「あの資料に書いた競合の数値を反映したい」等)。
+`docs/vision/` の使い方: Vision 本体は `docs/vision/README.md` のみで、他の skill (`/agile-create-epic` 等) もこのファイルだけを参照する。サブディレクトリ (`references/` `research/` 等) は人間が Vision 策定時の根拠をあとから見返すための参考資料置き場。AI が自動 ingestion はせず、ユーザーが対話の中で明示的に引用する想定。
 
 ---
 
-## 5層構造 — 対話ガイド
+## Step 2: 5層構造 — 対話ガイド
 
 > 閾値（タイムボックス・ペルソナ数等）は `.claude/skills/references/team-context.json` を参照する。設定がなければ「軽量プリセット」（副業チーム想定）をデフォルトに動く。
 
@@ -220,15 +201,11 @@ Step 4 の 2 サブエージェント検査が両方とも合格したら、最�
 
 ## 決定境界
 
-全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md`を参照。本スキル固有の人間承認ゲート:
-
-**Plan mode の活用**: 下記の人間承認ゲートのうち、Issue / PR / Project Status / Workflow など外部状態を変える操作の直前は `ExitPlanMode` 経由でユーザー承認を取る (Plan mode で計画提示 → ユーザーが承認/修正指示)。読み取り系・対話系のゲートは通常のテキスト確認で十分。
+全体マップと Plan mode 活用の定型（ExitPlanMode 経由の承認 / 読み取り系はテキスト確認）は `docs/agile-workflow/concepts/ai-decision-boundary.md` の「Plan mode の活用（各スキル「決定境界」節の共通定型）」を参照。本スキル固有の人間承認ゲート:
 
 - **各 Layer の確定** — Layer 1〜5 のいずれも、AI は問いを投げて回答を整理するだけ。決定そのもの（ミッション、ペルソナ選択、Not-to-do リスト、トレードオフ順位）は人間が出す
 - **TBD のまま完了とする可否** — TBD 3 層以上はリサーチが必要な兆候だが、それでも完了とするかは人間判断
 - **トレードオフスライダーの順位付け** — チームの意思決定そのもので、AI が代理してはならない
-
-NEVER（次節）はこのゲートの違反を具体的に列挙している。
 
 ---
 
