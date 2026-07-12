@@ -18,13 +18,10 @@ GitHub Issue を作成する。Issue Type に応じたテンプレート適用�
 
 ## When to Use
 
-- Issue を新規作成するとき
-- 他のアジャイルスキル（`/agile-create-epic`, `/agile-create-stories`, `/agile-refine-implementation-plan`, `/agile-decompose-task-from-implementation-plan`）から呼び出されるとき
+agile workflow の Epic / Story / Implementation Plan / Task を起票するとき。通常は上流スキルから呼び出される。
 
-## When NOT to Use
-
-- Issue の更新・編集（→ `issue_write` を直接使う）
-- agile workflow 連携が不要で、軽く Issue を起票するだけのとき（→ `/create-issue` を使う）
+- Issue の更新・編集は対象外（→ `issue_write` を直接使う）
+- agile 連携が不要な軽量起票は対象外（→ `/create-issue`）
 
 ## Workflow
 
@@ -33,13 +30,14 @@ flowchart TB
   type["1. Issue Type 決定"]
   template["2. テンプレート読み込み・本文作成"]
   mermaid["3. Mermaid 検証"]
-  parent["3.5. 親 Issue Status\nセーフティネット (Plan/Task のみ)"]
-  create["4. Issue 作成"]
-  status["5. ステータス設定"]
-  link["6. 親子リンク"]
+  parent["4. 親 Issue Status\nセーフティネット (Plan/Task のみ)"]
+  create["5. Issue 作成"]
+  status["6. ステータス + イテレーション設定"]
+  link["7. 親子リンク"]
+  register["8. 同梱テンプレート登録の確認"]
 
   type --> template --> mermaid
-  mermaid -- "OK" --> parent --> create --> status --> link
+  mermaid -- "OK" --> parent --> create --> status --> link --> register
   mermaid -- "エラー" --> template
 ```
 
@@ -69,10 +67,8 @@ flowchart TB
 
 1. **リポジトリ設定を優先**: 利用先リポジトリの `.github/ISSUE_TEMPLATE/<type>.md`（`<type>` は `epic` / `story` / `implementation-plan` / `task`）が存在すれば、それを使う
 2. **同梱デフォルトをフォールバック**: 1が無ければ、本スキル同梱の `templates/<type>.md`（このスキルディレクトリ内）を使う
-3. **登録の確認**: 2を使った場合、Issue 作成完了後（Step 7 の後）にユーザーに確認する:
-   - 「同梱テンプレートを `.github/ISSUE_TEMPLATE/<type>.md` としてリポジトリに登録しますか？」
-   - Yes → 同梱テンプレを当該パスに書き出し、`git add` してコミットを案内する
-   - No → そのまま続行（次回フォールバック使用時も毎回確認）
+
+フォールバック（2）を使った場合の登録確認は Step 8 で行う（ここでは確認しない）。
 
 ### 本文作成ルール
 
@@ -99,9 +95,15 @@ mermaid ブロックがない場合はスキップ。
 
 ## Step 4: 親 Issue Status のセーフティネットチェック (Plan / Task のみ)
 
-起票対象が **Implementation Plan** または **Task** で、呼び出し元から親 Issue 番号が渡されている場合、起票前に親 Story の現在 Status を確認する。これは上流の `agile-refine-implementation-plan` Step 1 / `agile-decompose-task-from-implementation-plan` Step 1 で Hard gate が効いている前提のセーフティネット (二重防御)。
+起票対象が **Implementation Plan** または **Task** で、呼び出し元から親 Issue 番号が渡されている場合、起票前に親 Story の現在 Status を確認する。これは上流の `agile-refine-implementation-plan` / `agile-decompose-task-from-implementation-plan` の入口 Hard gate が効いている前提のセーフティネット (二重防御)。
 
-`gh project item-list <NUMBER> --owner <ORG> --format json | jq` で親 Story の Project Status を取得し、判定:
+`.claude/skills/references/github-projects.json` の `owner` / `number` を使い、親 Story の Project Status を取得して判定する（`<PARENT>` は親 Story の Issue 番号）:
+
+```bash
+gh project item-list <NUMBER> --owner <OWNER> --format json --limit 500 \
+  | jq -r --argjson num <PARENT> \
+      '.items[] | select(.content.number == $num) | .status'
+```
 
 | 親 Story Status | 動作 |
 |---|---|
@@ -121,12 +123,7 @@ mermaid ブロックがない場合はスキップ。
 
 ## Step 5: Issue 作成
 
-GitHub MCP の `issue_write` で Issue を作成する:
-
-- `type`: Step 1 で決定した Issue Type（`"Epic"` / `"Story"` / `"Implementation Plan"` / `"Task"`）
-- `title`: 呼び出し元スキルまたはユーザーが指定
-- `body`: `/tmp/issue-body.md` の内容
-- `labels`: 呼び出し元スキルが指定（例: `nature:implementable`, `nature:experimental`）
+GitHub MCP の `issue_write` で Issue を作成する。`type` = Step 1 の Issue Type、`title` = 呼び出し元/ユーザー指定、`body` = `/tmp/issue-body.md` の内容、`labels` = 呼び出し元指定（例: `nature:implementable`）。
 
 ---
 
@@ -185,14 +182,10 @@ Step 2 で同梱デフォルトテンプレートを使った場合、ここで�
 
 ## 決定境界
 
-全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md`を参照。本スキル固有の人間承認ゲート:
-
-**Plan mode の活用**: 下記の人間承認ゲートのうち、Issue / PR / Project Status / Workflow など外部状態を変える操作の直前は `ExitPlanMode` 経由でユーザー承認を取る (Plan mode で計画提示 → ユーザーが承認/修正指示)。読み取り系・対話系のゲートは通常のテキスト確認で十分。
+全体マップと Plan mode の共通定型は `docs/agile-workflow/concepts/ai-decision-boundary.md` の「Plan mode の活用（各スキル「決定境界」節の共通定型）」を参照。本スキル固有の人間承認ゲート:
 
 - **Issue 起票実行** — Step 5 の `issue_write` 呼び出しは人間が「これで起票して」と承認した後
 - **同梱フォールバックテンプレ登録確認** — Step 8 で `.github/ISSUE_TEMPLATE/<type>.md` への書き出しを行うかは人間判断（軽量版採用フローの一部）
-
-NEVER（次節）はこのゲートの違反を具体的に列挙している。
 
 ---
 
