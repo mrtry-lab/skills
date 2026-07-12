@@ -9,8 +9,6 @@ description: "Story の受け入れ確認 (acceptance verification) を一括処
 > 📋 **進捗管理**: 対象 Story 件数が複数のときは `TaskCreate` で 1 件 1 task として進捗を可視化する。1-2 件なら省略可。
 > 📐 **不可逆操作の承認**: Step 1 / Step 5 / Step 6 はそれぞれ `AskUserQuestion` で承認を取る (Status / close 変更は不可逆)。
 
-子 Plan/Task が全 Done になった Story を `Awaiting sprint review` Status に移動し、AC を子 Task の linked PR と突き合わせて checklist に evidence 付きでチェックを入れる。Awaiting sprint review にある Story 群のサマリー (概要 + AC 状況) をチャットに表示し、ユーザーが「これを Done にしていいか」を Story 単位で判断する。AC に現れない追加確認 (デザイン的な好み、運用面の懸念など) の余地を残すため、Done への遷移は必ず人間判断を経由する。
-
 **Story Done でも Backlog View に残る設計**: Story を Done に進めても issue は close しない (Backlog の `is:open` filter に残る)。Epic 配下の全 Story が完了したタイミングで Epic 自体を close するかどうかをユーザーに確認し、承認されたら Epic + 配下 Story を cascade close することで Backlog から一気に外す。これにより「Story Done = まだ open、Epic close = 完全に履歴送り」の 2 段運用ができる。
 
 ## When to Use
@@ -26,36 +24,29 @@ description: "Story の受け入れ確認 (acceptance verification) を一括処
 - まだ実装中の Story を進めたい — `/agile-implement-task` 等で実装を続ける
 - 受け入れ確認のために対話的に 1 件ずつ細かく判定したい — 本 skill は対話を投げない設計。判断はチャット表示の結果を見てユーザーが行う
 
+## 前提条件
+
+- 本スキルは **`agile-update-skills` 同梱の 3 スクリプト** (`check-story-completion.sh` / `update-issue-status.sh` / `clear-issue-iteration.sh`) に依存する。**本スキルを単体インストールしただけでは動かない** — 未導入なら `/agile-update-skills` で一式を導入する。探索手順は Step 1 冒頭の `$SCRIPTS_DIR` 解決を参照
+- `.claude/skills/references/github-projects.json` (複数アプリ運用なら `github-projects.<app>.json`) が生成済みであること (`/agile-setup-project` で生成)
+
 ---
 
 ## Workflow
 
 ```mermaid
 flowchart TB
-  detect["1. 移動候補列挙\nIn Coding Progress の Story を detect-only で scan"]
-  empty1{"候補 0?"}
-  ask1["1.5 AskUserQuestion\nAwaiting sprint review に移動していい?"]
-  move["1.6 承認分を Awaiting sprint review に移動"]
-  list["2. Awaiting sprint review の Story を取得"]
-  empty2{"件数 0?"}
-  loop["3. 各 Story を AC verify (ループ)"]
-  parse["3.1 Story / Plan の AC を抽出"]
-  match["3.2 子 Task の linked PR と AC を突き合わせ"]
-  update["3.3 Issue body の AC checklist を更新\n(check + evidence 追記)"]
-  summary["4. サマリー出力\n(Story 概要 + AC 状況)"]
-  ask2["5. 各 Story について Done 化を確認\n(AskUserQuestion)"]
-  doneStory["5.1 Done 化承認分: Status=Done + 子 iteration クリア\n(Story は close せず open のまま)"]
-  epicCheck["6. Epic 完了確認\n配下 Story が全 Done になった Epic を抽出"]
-  ask3["6.1 AskUserQuestion\nEpic close する?"]
-  cascadeClose["6.2 承認分: Epic + 配下 Story を cascade close"]
+  s1["Step 1: 移動候補列挙 (lazy scan, detect-only)\n候補があれば AskUserQuestion → 承認分を移動"]
+  s2["Step 2: Awaiting sprint review の Story を取得"]
+  empty{"件数 0?"}
+  s3["Step 3: 各 Story の AC verify (ループ)\n3.1 AC 抽出 / 3.2 linked PR 突き合わせ / 3.3 checklist 更新"]
+  s4["Step 4: サマリー出力 (Story 概要 + AC 状況)"]
+  s5["Step 5: 各 Story の Done 化を確認 (AskUserQuestion)\n5.1 Done 化 / 5.2 差し戻し / 5.3 保留"]
+  s6["Step 6: Epic 完了確認\n6.1 候補抽出 / 6.2 AskUserQuestion / 6.3 cascade close"]
+  s7["Step 7: 完了サマリー"]
 
-  detect --> empty1
-  empty1 -- yes --> list
-  empty1 -- no --> ask1 --> move --> list
-  list --> empty2
-  empty2 -- yes --> end_node["対象なしで終了"]
-  empty2 -- no --> loop --> parse --> match --> update --> loop
-  loop --> summary --> ask2 --> doneStory --> epicCheck --> ask3 --> cascadeClose
+  s1 --> s2 --> empty
+  empty -- "yes (対象なし)" --> s6
+  empty -- no --> s3 --> s4 --> s5 --> s6 --> s7
 ```
 
 ---
@@ -66,37 +57,29 @@ Plan/Task の Status を Done に変える経路が複数あり、特に PR merg
 
 ### 手順
 
-1. `.claude/skills/references/github-projects.json` (複数アプリ運用なら `github-projects.<app>.json`) を `Read` し、Project の owner / number を取得
+1. `agile-update-skills` 同梱スクリプトのディレクトリを解決し、以降 `$SCRIPTS_DIR` として使う:
+   - `<repo>/.claude/skills/agile-update-skills/scripts/` が存在すればそれを使う (project scope)
+   - なければ `~/.claude/skills/agile-update-skills/scripts/` (user scope)
+   - どちらにも無ければ前提条件未達 — `/agile-update-skills` での導入を案内して終了
 
-2. Project items から Status = `In Coding Progress` かつ type = Story の Issue 番号を抽出:
+2. 複数アプリ運用の場合は会話の文脈から対象アプリを特定し、以降のスクリプト呼び出しに `[app-name]` を渡す (単一アプリなら省略)
+
+3. 本スキル同梱スクリプトで Status = `In Coding Progress` の Story を列挙する:
 
 ```bash
-gh api graphql -f query='
-{
-  organization(login: "<OWNER>") {
-    projectV2(number: <NUMBER>) {
-      items(first: 100) {
-        nodes {
-          content { ... on Issue { number issueType { name } } }
-          fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
-        }
-      }
-    }
-  }
-}' | jq -r '.data.organization.projectV2.items.nodes[]
-  | select(.content.issueType.name == "Story" and .fieldValueByName.name == "In Coding Progress")
-  | .content.number'
+bash <skill-dir>/scripts/list-project-stories.sh "In Coding Progress" [app-name]
+# 出力: <number>|<owner/repo>|<parent Epic number or "-">|<title> (1 行 1 Story)
 ```
 
-3. 各 Story 番号に対して `--detect-only` で check-story-completion を呼ぶ:
+4. 各 Story 番号に対して `--detect-only` で check-story-completion を呼ぶ:
 
 ```bash
-bash ~/.claude/skills/agile-update-skills/scripts/check-story-completion.sh <story-number> --detect-only [app-name]
+bash "$SCRIPTS_DIR/check-story-completion.sh" <story-number> --detect-only [app-name]
 ```
 
 stdout に `READY_TO_PROMOTE #N <title>` が出れば候補。子未完 / 子なし / Status 不一致は silent exit 0。
 
-4. 候補をユーザーに列挙して提示。**1 件もなければ Step 2 へスキップ** (ユーザー確認不要)。
+5. 候補をユーザーに列挙して提示。**1 件もなければ Step 2 へスキップ** (ユーザー確認不要)。
 
 ```
 以下の Story は子 Plan/Task が全部 Done になっています:
@@ -107,7 +90,7 @@ stdout に `READY_TO_PROMOTE #N <title>` が出れば候補。子未完 / 子な
 これらを Awaiting sprint review に移動しますか?
 ```
 
-5. `AskUserQuestion` で 3 択:
+6. `AskUserQuestion` で 3 択:
 
 | label | description |
 |---|---|
@@ -115,11 +98,11 @@ stdout に `READY_TO_PROMOTE #N <title>` が出れば候補。子未完 / 子な
 | 移動せず Step 2 に進む | 何もせず Step 2 (Awaiting の Story だけ処理) |
 | キャンセル | skill を終了 |
 
-6. 「はい」なら各候補 Story に対して `check-story-completion.sh <number> [app-name]` を `--detect-only` 無しで呼んで移動を実行:
+7. 「はい」なら各候補 Story に対して `--detect-only` 無しで呼んで移動を実行:
 
 ```bash
 for n in $candidates; do
-  bash ~/.claude/skills/agile-update-skills/scripts/check-story-completion.sh "$n" [app-name]
+  bash "$SCRIPTS_DIR/check-story-completion.sh" "$n" [app-name]
 done
 ```
 
@@ -129,35 +112,14 @@ done
 
 ## Step 2: Awaiting sprint review の Story を取得
 
-Status = `Awaiting sprint review` の Story を全件取得 (current iteration の縛りは付けない — 過去 iteration から取り残されたものも拾えるように):
+本スキル同梱スクリプトで Status = `Awaiting sprint review` の Story を全件取得する (current iteration の縛りは付けない — 過去 iteration から取り残されたものも拾えるように):
 
 ```bash
-gh api graphql -f query='
-{
-  organization(login: "<OWNER>") {
-    projectV2(number: <NUMBER>) {
-      items(first: 100) {
-        nodes {
-          content {
-            ... on Issue {
-              number title
-              repository { nameWithOwner }
-              issueType { name }
-              parent { number }
-            }
-          }
-          fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
-        }
-      }
-    }
-  }
-}' | jq -r '.data.organization.projectV2.items.nodes[]
-  | select(.content.issueType.name == "Story" and .fieldValueByName.name == "Awaiting sprint review")
-  | "\(.content.number)|\(.content.repository.nameWithOwner)|\(.content.parent.number // "-")|\(.content.title)"'
+bash <skill-dir>/scripts/list-project-stories.sh "Awaiting sprint review" [app-name]
 ```
 
-- 件数 0 → 「受け入れ確認対象の Story はありません」と案内して終了
-- 件数 ≥ 1 → 全件をユーザーに一覧表示 (番号 + タイトル) してから Step 3 のループへ。`parent.number` (Epic 番号) を控えておく (Step 6 で使う)
+- 件数 0 → 「受け入れ確認対象の Story はありません」と案内し、Step 3-5 をスキップして Step 6 へ (既存 Done な Story から Epic close 可能なケースがあるため)
+- 件数 ≥ 1 → 全件をユーザーに一覧表示 (番号 + タイトル) してから Step 3 のループへ。出力 3 列目の parent Epic 番号を控えておく (Step 6 で使う)
 
 3 件以上ある場合は `TaskCreate` で進捗を可視化する。
 
@@ -203,65 +165,24 @@ gh issue view <child-number> --repo <owner/repo> --json title,closedByPullReques
 
 ### Step 3.3: Issue body の AC checklist を更新
 
-verified な AC は markdown を以下のように書き換える:
+verified な AC は `- [ ] AC item 1` → `- [x] AC item 1 (#1192で対応済み)` に書き換える (複数 evidence なら `(#1192, #1195 で対応済み)`)。unverified な AC は `- [ ]` のまま変更しない (evidence なし)。
 
-変更前:
-```markdown
-- [ ] AC item 1
-```
+更新手順: `gh issue view <n> --repo <owner/repo> --json body --jq '.body'` で body を一時ファイルに落とし、`Edit` でチェック / evidence を書き込み、`gh issue edit <n> --repo <owner/repo> --body-file <一時ファイル>` で書き戻す。Implementation Plan の AC も同様に Plan 本体の body を更新する。
 
-変更後:
-```markdown
-- [x] AC item 1 (#1192で対応済み)
-```
-
-- チェック `[ ]` → `[x]` に変更
-- 末尾に `(#<PR or Task 番号>で対応済み)` を追加 (複数 evidence なら `(#1192, #1195 で対応済み)`)
-
-unverified な AC は変更しない (`- [ ]` のまま、evidence なし)。
-
-更新は **`gh issue edit <issue-number> --repo <owner/repo> --body-file -`** で body を書き戻す:
-
-```bash
-# 1. 現在の body を取得
-gh issue view <story-number> --repo <owner/repo> --json body --jq '.body' > /tmp/body.md
-
-# 2. 編集 (LLM が markdown を直接 Edit する)
-
-# 3. 書き戻し
-gh issue edit <story-number> --repo <owner/repo> --body-file /tmp/body.md
-```
-
-Implementation Plan の AC も同様に Plan 本体の body を更新する。
-
-ループは Step 3.3 まで。Step 3.4 で **Story 単位の Status 変更はしない** (= Done への自動遷移はしない)。
+ループは Step 3.3 まで。**Story 単位の Status 変更はしない** (= Done への自動遷移はしない)。
 
 ---
 
 ## Step 4: サマリー出力
 
-ループ完了後、Awaiting sprint review にある全 Story について **Story 概要 + AC 状況** をチャットに出力する。1 件ずつ以下のフォーマット:
+ループ完了後、Awaiting sprint review にある全 Story について 1 件ずつ以下の構造でチャットに出力する:
 
-```
-─────────────────────────────────────
-Story #N: [title]
-─────────────────────────────────────
+1. 区切り線 + `Story #N: [title]`
+2. Story body 冒頭の概要を 1-3 行で抜粋
+3. 【受入基準】— 更新後の AC checklist をそのまま (verified は `- [x] ... (#1192で対応済み)`、unverified は `- [ ] ... (evidence なし)`)
+4. Plan があり AC を持つときのみ【Implementation Plan #M の受入基準】を同形式で
 
-[Story body の冒頭 (概要部分) を 1-3 行で抜粋]
-
-【受入基準】
-- [x] AC 1 (#1192で対応済み)
-- [x] AC 2 (#1195で対応済み)
-- [ ] AC 3 (evidence なし)
-
-【Implementation Plan #M の受入基準】 ← Plan があり AC を持つとき
-- [x] Plan AC 1 (#1200で対応済み)
-- [ ] Plan AC 2 (evidence なし)
-```
-
-冗長な情報 (関連 PR 一覧、リンク等) は載せない — チェックリストの evidence (`#1192`) からたどれる。サマリーは「**この Story を Done に進めていいか**」を判断するための最小情報に絞る。
-
-全 Story を出力したら Step 5 へ。
+冗長な情報 (関連 PR 一覧、リンク等) は載せない — checklist の evidence (`#1192`) からたどれる。サマリーは「**この Story を Done に進めていいか**」を判断するための最小情報に絞る。全 Story を出力したら Step 5 へ。
 
 ---
 
@@ -286,22 +207,22 @@ Recommended ラベルは AC 状況に応じて切り替える:
 ### Step 5.1: Done 化処理 (ユーザーが選択した分のみ)
 
 ```bash
-bash ~/.claude/skills/agile-update-skills/scripts/update-issue-status.sh <story-number> "Done" [app-name]
+bash "$SCRIPTS_DIR/update-issue-status.sh" <story-number> "Done" [app-name]
 # Story の Status を Done に。Auto-close issue Workflow は OFF にしておく前提なので、issue 自体は open のまま (Backlog に残る)
 
 # Story の子全部から iteration field をクリア
 CHILD_NUMS=$(gh issue view <story-number> --repo <owner/repo> --json subIssues --jq '.subIssues[].number')
 for child in $CHILD_NUMS; do
-  bash ~/.claude/skills/agile-update-skills/scripts/clear-issue-iteration.sh "$child" [app-name]
+  bash "$SCRIPTS_DIR/clear-issue-iteration.sh" "$child" [app-name]
 done
 ```
 
-**前提**: 本 skill 群の運用では `Auto-close issue` Workflow を **OFF** にしておく (Story の Status=Done で issue が自動 close されないように)。`agile-setup-project` Step 6 でこの設定を案内する。Auto-close を ON のままだと Story Done で即 issue close → Backlog から消えて Epic 全 Story 完了の確認ができなくなる。
+**前提**: 本 skill 群の運用では `Auto-close issue` Workflow を **OFF** にしておく (Story の Status=Done で issue が自動 close されないように)。`agile-setup-project` の Workflows 設定ステップでこの設定を案内する。Auto-close を ON のままだと Story Done で即 issue close → Backlog から消えて Epic 全 Story 完了の確認ができなくなる。
 
 ### Step 5.2: In Coding Progress 差し戻し処理
 
 ```bash
-bash ~/.claude/skills/agile-update-skills/scripts/update-issue-status.sh <story-number> "In Coding Progress" [app-name]
+bash "$SCRIPTS_DIR/update-issue-status.sh" <story-number> "In Coding Progress" [app-name]
 ```
 
 子 Plan/Task の iteration はクリアしない (= 引き続き Sprint Board に残り、追加作業の動線が見える)。「追加 Task が必要なら `/agile-decompose-task-from-implementation-plan <story-number>` で起票してください」と案内。
@@ -318,7 +239,7 @@ Step 5 で Done に進めた Story (or 既存の Done な Story を含む) に�
 
 ### Step 6.1: 候補 Epic の抽出
 
-Step 2 で控えた parent Epic 番号 (重複排除) について、それぞれの Epic 配下の Story の Status を確認する:
+Step 2 で控えた parent Epic 番号 (重複排除) について、それぞれの Epic 配下の Story の Status を確認する。Step 2 が 0 件だった場合は `bash <skill-dir>/scripts/list-project-stories.sh "Done" [app-name]` で Done な Story の parent Epic を候補にする。
 
 ```bash
 gh issue view <epic-number> --repo <owner/repo> --json subIssues
@@ -331,7 +252,7 @@ gh issue view <epic-number> --repo <owner/repo> --json subIssues
 - 配下 Story (sub-issues) が **全部 Status=Done** である
 - 1 件でも Status が Done でない / unset の Story があれば候補から外す
 
-候補 Epic が 0 件なら Step 6 全体をスキップして完了サマリーへ。
+候補 Epic が 0 件なら Step 6 全体をスキップして Step 7 へ。
 
 ### Step 6.2: Epic close 確認 (AskUserQuestion)
 
@@ -369,40 +290,23 @@ gh issue close <epic-number> --repo <owner/repo> --reason completed
 
 ## Step 7: 完了サマリー
 
-全 Story / Epic 処理後、最終結果を提示:
+全 Story / Epic 処理後、最終結果を箇条書きで提示する:
 
-```
-─────────────────────────────────────
-Sprint Review 完了
-─────────────────────────────────────
-
-📊 Step 1 (Awaiting sprint review に移動): 候補 N 件 / 承認 M 件 / 移動 M 件
-
-✅ Done に進めた: A 件 (issue は open のまま、Backlog に残る)
-  - #X, #Y, #Z
-
-⏸️ Awaiting のまま保留: B 件
-  - #P, #Q
-
-⏪ In Coding Progress に差し戻し: C 件
-  - #R
-
-🏁 Epic close 実行: D 件 (配下 Story も cascade close)
-  - #E1 (配下 Story 3 件と一緒に close)
-```
+- Step 1 の移動実績 — 候補 / 承認 / 移動の各件数
+- Done に進めた Story — 件数 + 番号一覧 (issue は open のまま Backlog に残る旨を添える)
+- Awaiting のまま保留 / In Coding Progress に差し戻した Story — 各 件数 + 番号一覧
+- close した Epic — 件数 + 番号一覧 (配下 Story も cascade close した旨を添える)
 
 ---
 
 ## 決定境界
 
-全体マップは `docs/agile-workflow/concepts/ai-decision-boundary.md` を参照。本スキル固有の人間承認ゲート:
+Plan mode の活用など共通定型は docs/agile-workflow/concepts/ai-decision-boundary.md の「Plan mode の活用（各スキル「決定境界」節の共通定型）」を参照。本スキル固有の人間承認ゲート:
 
 - **Step 1 の Awaiting sprint review への移動** — `AskUserQuestion` で承認を取る (Status 変更は不可逆)
-- **Step 3.3 の AC checklist 更新** — Story / Plan の body を書き換える操作。LLM 判定で機械的に行う (= 後で気付けば手動で revert 可能、また AC verify の結果を視覚化するのが目的なので permissive)
-- **Step 5 の Done 化** — 全 Story について `AskUserQuestion` で 3 択を聞く。全 AC verified でも自動 Done にしない (AC に現れない追加確認の余地を残すため)
-- **Step 6 の Epic close** — 配下 Story 全 Done の Epic 1 件ずつに対して `AskUserQuestion` で確認。cascade close は不可逆 (再 open は手動で全部やり直し) なので、AskUserQuestion を必ず通す
-
-NEVER (次節) はこのゲートの違反を具体的に列挙している。
+- **Step 3.3 の AC checklist 更新** — Story / Plan の body を書き換える操作だが、LLM 判定で機械的に行う (手動 revert 可能、AC verify 結果の視覚化が目的なので permissive)
+- **Step 5 の Done 化** — 全 Story について `AskUserQuestion` で 3 択を聞く。全 AC verified でも自動 Done にしない
+- **Step 6 の Epic close** — 配下 Story 全 Done の Epic 1 件ずつに対して `AskUserQuestion` で確認。cascade close は不可逆 (再 open は手動で全部やり直し) なので必ず通す
 
 ---
 
@@ -416,21 +320,19 @@ NEVER (次節) はこのゲートの違反を具体的に列挙している。
 | 子 Task に linked PR が無い | linked PR が無くても子 Task が closed/Done なら Task 番号を evidence に使う fallback。それも無ければ unverified のまま |
 | AC checklist の markdown 形式が崩れている | parse 不能の場合は warnings を出して当該 Story を skip、Status は触らない |
 | Step 1 候補が 0 件 | AskUserQuestion を飛ばして Step 2 へ直行 |
-| Step 2 候補が 0 件 | 「対象なし」を案内、ただし Step 6 (Epic close 確認) はそれでも回す (既存 Done な Story から Epic close 可能なケース) |
+| Step 2 候補が 0 件 | 「対象なし」を案内し Step 3-5 をスキップ、ただし Step 6 (Epic close 確認) はそれでも回す (既存 Done な Story から Epic close 可能なケース) |
 | Story の parent (Epic) が取得できない | Step 6 の候補から外す。Story が単独で存在するケース (Epic 無しで起票) で発生 |
-| Auto-close issue Workflow が ON のままで Story Done で issue close されてしまった | 本来は OFF にしておくべき。Backlog から先に消えてしまうので Step 6 の Epic 候補抽出から漏れる可能性あり。setup-project で OFF を案内する |
+| Auto-close issue Workflow が ON のままで Story Done で issue close されてしまった | 本来は OFF にしておくべき。Backlog から先に消えてしまうので Step 6 の Epic 候補抽出から漏れる可能性あり。`agile-setup-project` の Workflows 設定ステップで OFF を案内する |
 
 ---
 
 ## NEVER — アンチパターン
 
-- **絶対に** AC 内容 (文言) を skill 起動中に書き換えない (= checklist のチェック / evidence 追記以外の本文編集はしない)。AC 文言の見直しは `/agile-refine-story` の責務
-- **絶対に** Story を AskUserQuestion なしで Done に自動遷移させない (AC 全 verified であっても)。AC に現れない追加確認の余地をユーザーに残すため、Step 5 で必ず判定を仰ぐ
-- **絶対に** Story を Done にしたタイミングで issue を close しない (= 本 skill は Status=Done のみ、close は Step 6 の Epic close から cascade で行う)
-- **絶対に** Epic を AskUserQuestion なしで close しない (= cascade close は配下 Story にも波及する不可逆操作)
-- **絶対に** PR との対応関係を雑に判定して evidence を間違って付けない (= 確証が無ければ unverified のまま残す)
-- **絶対に** Step 1 の移動を AskUserQuestion なしで実行しない (= status 変更は要承認)
-- **絶対に** Step 4 のサマリーに不要情報を入れない (= Story 概要 + AC 状況のみ。関連 PR 一覧やリンク等は省略する。チェックリストの evidence (`#1192`) からたどれる)
+- **絶対に** 「決定境界」の承認ゲート (Step 1 の移動 / Step 5 の Done 化 / Step 6 の Epic close) を `AskUserQuestion` なしで実行しない
+- **絶対に** AC 内容 (文言) を skill 起動中に書き換えない — checklist のチェック / evidence 追記以外の本文編集はしない。AC 文言の見直しは `/agile-refine-story` の責務
+- **絶対に** Story を Done にしたタイミングで issue を close しない — 本 skill は Status=Done のみ、close は Step 6 の Epic close から cascade で行う
+- **絶対に** PR との対応関係を雑に判定して evidence を間違って付けない — 確証が無ければ unverified のまま残す
+- **絶対に** Step 4 のサマリーに不要情報を入れない — Story 概要 + AC 状況のみ。関連 PR 一覧やリンク等は evidence からたどれるので省略
 - **絶対に** 本スキルを「Scrum セレモニーとして強制」しない — 起動頻度は決め打ちせず、ユーザー裁量で都度実行
 
 ---
