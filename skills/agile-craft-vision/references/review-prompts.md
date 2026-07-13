@@ -2,6 +2,8 @@
 
 ビジョン整合レビュー + Strategy 点検ステップで並列起動する 2 サブエージェントのプロンプト。**そのまま使う**（要約・改変しない）。
 
+orchestration 規約は `docs/agile-workflow/concepts/three-amigos.md`「並列サブエージェント orchestration 規約」に従う。
+
 ## Sub-agent 1: 5 層整合レビュー
 
 ```
