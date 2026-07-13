@@ -31,6 +31,10 @@ if [[ -z "$STATUS" ]]; then
   exit 1
 fi
 
+# NOTE: 以下の app 名解決 / github-projects.json 探索 / ITEM 解決は
+# agile-update-skills/scripts/lib.sh の resolve_gp_ref 相当をインライン再実装したもの。
+# gh skill install はスキル単位で配布するため、別スキルの lib.sh を source できず共通化できない。
+# lib.sh の探索順・JSON 命名規約を変えるときは、このスクリプトも同期すること。
 # Resolve JSON filename based on app-name
 if [[ -n "$APP_NAME" ]]; then
   JSON_NAME="github-projects.${APP_NAME}.json"
