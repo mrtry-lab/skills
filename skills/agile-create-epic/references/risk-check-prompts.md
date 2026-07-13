@@ -2,6 +2,8 @@
 
 `/agile-create-epic` の「4 リスクチェック + ビジョン整合」ステップで 5 並列サブエージェントに渡すプロンプト。各 sub-agent には **共通指示部 + 担当視点のプロンプト** を結合して渡す。
 
+> orchestration 規約 (同一メッセージ並列 / 1 subagent 1 視点 / マージ禁止 / 未解消のみ再検査) は `docs/agile-workflow/concepts/three-amigos.md`「並列サブエージェント orchestration 規約」に従う。
+
 ## 共通指示部 (各 sub-agent への前置き)
 
 ```
