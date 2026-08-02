@@ -51,6 +51,16 @@ gh skill install mrtry-lab/skills create-pull-request --agent claude-code --scop
 
 軽量版はインストールしてすぐ使える（テンプレが `.github/` にあれば使う、無ければ汎用構造で対話的に作成）。
 
+### 思考・文章規範
+
+| skill | 役割 |
+|---|---|
+| [deep-interrogation](skills/deep-interrogation/) | 要約・メタ分析を深くする自己尋問（self-grilling）の思考規範。grilling（容赦ない尋問・暗黙の明示化・推測せず環境で調べる・立場を取る）と『解像度を上げる』4視点（深さ/広さ/構造/時間）を束ね、症状でなく病因・根の機構まで掘る。summary/concept の生成・推敲時に適用 |
+
+```bash
+gh skill install mrtry-lab/skills deep-interrogation --agent claude-code --scope user
+```
+
 ---
 
 ## License
