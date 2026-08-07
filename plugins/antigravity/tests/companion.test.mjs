@@ -375,3 +375,52 @@ test('setup distinguishes a skipped auth probe from a failed one', async () => {
     sandbox.cleanup();
   }
 });
+
+test('setup inspects the Antigravity CLI settings file, not the Gemini CLI one', async () => {
+  const sandbox = makeSandbox('agy-settings');
+  try {
+    const home = path.join(sandbox.root, 'fakehome');
+    const dir = path.join(home, '.gemini', 'antigravity-cli');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'settings.json'),
+      JSON.stringify({ toolPermission: 'proceed-in-sandbox', enableTerminalSandbox: true }),
+    );
+    // A Gemini CLI settings file must not be mistaken for the Antigravity one.
+    fs.writeFileSync(path.join(home, '.gemini', 'settings.json'), JSON.stringify({ security: {} }));
+
+    const { stdout } = await runCompanion(['setup', '--json', '--no-probe'], {
+      sandbox,
+      env: { HOME: home },
+    });
+    const report = JSON.parse(stdout);
+    assert.equal(report.toolPermission, 'proceed-in-sandbox');
+    assert.equal(report.settingsFound, true);
+    assert.match(report.settingsNote, /antigravity-cli\/settings\.json/);
+    assert.match(report.settingsNote, /terminal sandbox enabled/);
+  } finally {
+    sandbox.cleanup();
+  }
+});
+
+test('a confirmation-requiring permission mode is reported as unfit for headless runs', async () => {
+  const sandbox = makeSandbox('agy-settings-strict');
+  try {
+    const home = path.join(sandbox.root, 'fakehome');
+    const dir = path.join(home, '.gemini', 'antigravity-cli');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ toolPermission: 'strict' }));
+
+    const { stdout } = await runCompanion(['setup', '--json', '--no-probe'], {
+      sandbox,
+      env: { HOME: home },
+    });
+    const report = JSON.parse(stdout);
+    assert.equal(report.toolPermission, 'strict');
+    assert.equal(report.settingsFound, false);
+    assert.match(report.settingsNote, /soft-denied/);
+    assert.match(report.settingsNote, /proceed-in-sandbox/);
+  } finally {
+    sandbox.cleanup();
+  }
+});

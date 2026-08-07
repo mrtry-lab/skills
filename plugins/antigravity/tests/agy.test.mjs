@@ -78,7 +78,7 @@ test('--write never escalates to skipping permissions', () => {
     flags: { ...ALL_FLAGS, '--mode': false },
   });
   assert.ok(!argv.includes('--dangerously-skip-permissions'));
-  assert.ok(warnings.some((w) => /permissions\.allow/.test(w)));
+  assert.ok(warnings.some((w) => /toolPermission/.test(w)));
 });
 
 test('--yolo passes the skip-permissions flag explicitly', () => {

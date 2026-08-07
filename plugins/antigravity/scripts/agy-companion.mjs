@@ -291,18 +291,27 @@ function commandResumeCandidate() {
   return 0;
 }
 
+/** Permission modes the Antigravity CLI accepts for `toolPermission`. */
+const TOOL_PERMISSIONS = new Set(['request-review', 'proceed-in-sandbox', 'strict']);
+
+/** The mode under which headless runs can execute without confirmation. */
+const HEADLESS_FRIENDLY_PERMISSION = 'proceed-in-sandbox';
+
 function settingsReport() {
-  // Verified against agy 1.1.11: settings live at ~/.gemini/settings.json, not
-  // under the antigravity-cli state directory.
-  const file = path.join(os.homedir(), '.gemini', 'settings.json');
+  // The CLI reads ~/.gemini/antigravity-cli/settings.json. ~/.gemini/settings.json
+  // belongs to the Gemini CLI and IDE, and is not consulted here.
+  const file = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'settings.json');
   if (!fs.existsSync(file)) {
     return {
       settingsFound: false,
+      toolPermission: null,
       settingsNote:
-        `${file} not found. Headless runs then fall back to default permissions, ` +
-        'which soft-deny tools that would normally ask for confirmation.',
+        `${file} not found, so the default permission mode applies. Headless runs soft-deny ` +
+        `tools that would normally ask for confirmation; set "toolPermission": "${HEADLESS_FRIENDLY_PERMISSION}" ` +
+        'to let write-capable delegation actually write.',
     };
   }
+
   const parsed = (() => {
     try {
       return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -310,16 +319,40 @@ function settingsReport() {
       return null;
     }
   })();
-  if (!parsed) return { settingsFound: false, settingsNote: `${file} exists but is not valid JSON.` };
+  if (!parsed) {
+    return { settingsFound: false, toolPermission: null, settingsNote: `${file} exists but is not valid JSON.` };
+  }
 
-  const allow = parsed?.permissions?.allow;
-  const count = Array.isArray(allow) ? allow.length : 0;
+  const mode = typeof parsed.toolPermission === 'string' ? parsed.toolPermission : null;
+  const sandbox = parsed.enableTerminalSandbox === true;
+
+  if (!mode) {
+    return {
+      settingsFound: false,
+      toolPermission: null,
+      settingsNote: `${file} has no toolPermission; the default applies and headless writes may be soft-denied.`,
+    };
+  }
+  if (!TOOL_PERMISSIONS.has(mode)) {
+    return {
+      settingsFound: false,
+      toolPermission: mode,
+      settingsNote:
+        `${file} sets toolPermission="${mode}", which is not one of ` +
+        `${[...TOOL_PERMISSIONS].join(', ')}.`,
+    };
+  }
+
+  const friendly = mode === HEADLESS_FRIENDLY_PERMISSION;
   return {
-    settingsFound: count > 0,
+    settingsFound: friendly,
+    toolPermission: mode,
     settingsNote:
-      count > 0
-        ? `${file} allows ${count} rule(s).`
-        : `${file} has no permissions.allow rules; write-capable runs may be soft-denied.`,
+      `${file} sets toolPermission="${mode}"${sandbox ? ' with the terminal sandbox enabled' : ''}. ` +
+      (friendly
+        ? 'Headless runs can execute safe commands without confirmation.'
+        : `Headless runs have no prompt to answer, so tools needing confirmation are soft-denied. ` +
+          `Use "${HEADLESS_FRIENDLY_PERMISSION}" if delegated work should be able to write.`),
   };
 }
 

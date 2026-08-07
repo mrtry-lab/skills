@@ -38,6 +38,7 @@ headless 実行はキャッシュ済み認証を再利用する。
 | `/antigravity:status` | このワークスペースのジョブ一覧、または単一ジョブの詳細 |
 | `/antigravity:result` | 完了したジョブの出力を回収する。引数を省くと直近のジョブ |
 | `/antigravity:cancel` | 実行中のジョブを止める |
+| `/antigravity:create-prompt` | Gemini 向けのプロンプトと agent 定義を作る。抑制ブロックの必須 4 項目を毎回埋め込む |
 
 ### `/antigravity:task` の主なフラグ
 
@@ -92,6 +93,16 @@ Antigravity は信頼していないフォルダのワークスペース customi
 
 プロジェクトルートの `AGENTS.md` は rule として扱われるプロジェクト側の資産なので、プラグインからは一切触らない。
 
+## プロンプトと agent 定義を書く
+
+`/antigravity:create-prompt` は、Gemini 系モデルに渡すプロンプトと agent 定義を作るスキル。
+
+Gemini は旧世代と作法が違う。既定で簡潔に答え、凝ったプロンプト工学はかえって over-analyze を招く。一方で知識の限界に触れたときに棄権せず捏造する傾向が強い。AA-Omniscience では Gemini 3 Pro が正答率 55.9% と最高水準でありながら捏造率 88%、3.1 Pro でも 50% だった。
+
+そこでこのスキルは、生成物に抑制ブロックを毎回埋め込む。必須は 4 項目で、棄権の許可と要求、根拠の添付と断定語の禁止、スコープ厳守、追従の抑制。要約や抽出のような接地タスクと、誤りが伝播する高リスク作業では条件付きブロックを足す。
+
+「正確に答えて」型の訓戒は測定上ほとんど効果がないため、ブロックはすべて動作を指定する形で書いてある。根拠は `skills/create-prompt/references/gemini-failure-modes.md` に一次資料へのリンク付きでまとめてある。
+
 ## 仕組み
 
 すべてのコマンドは `scripts/agy-companion.mjs` という 1 つの Node スクリプトを叩く。
@@ -112,10 +123,10 @@ Antigravity CLI はまだ若く、headless 用フラグの綴りがリリース�
 ### 権限
 
 headless モードには対話プロンプトがない。
-確認を求めるはずのツールは `~/.gemini/settings.json` の `permissions.allow` に従って処理され、該当する許可がなければ soft-deny される。
+確認を求めるはずのツールは `~/.gemini/antigravity-cli/settings.json` の `toolPermission` に従って処理され、`request-review` や `strict` のままだと soft-deny される。
 つまり許可設定なしで `--write` を使うと、書き込みが黙って空振りしうる。
 
-`/antigravity:setup` はこの設定ファイルの有無と許可ルール数を検査する。
+`/antigravity:setup` はこの設定ファイルの有無と `toolPermission` の値を検査する。
 `--write` は `--mode=accept-edits` に対応づける。
 全許可をスキップする `--dangerously-skip-permissions` は `--yolo` を明示したときだけ付き、`--write` から自動で昇格することはない。
 

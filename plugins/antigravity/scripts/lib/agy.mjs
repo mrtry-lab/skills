@@ -92,8 +92,8 @@ export function buildArgv(spec, capabilities) {
       argv.push('--mode=accept-edits');
     } else {
       warnings.push(
-        'No write-permission flag detected on this agy build. Edits depend on permissions.allow ' +
-          'in ~/.gemini/settings.json and may be soft-denied.',
+        'No write-permission flag detected on this agy build. Edits then depend on toolPermission ' +
+          'in ~/.gemini/antigravity-cli/settings.json and may be soft-denied.',
       );
     }
   }
