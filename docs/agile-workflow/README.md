@@ -11,17 +11,19 @@
 - **[setup.md](setup.md)** — 前提条件・チームコンテキスト・セットアップ手順・テンプレート解決ロジック
 - **[operations.md](operations.md)** — Issue 分類体系・GitHub Projects ビュー・Status フロー・トラブルシューティング・Contributing
 
-### 概念（Scrum Expansion Pack 準拠）
+### 概念
 
 - **[concepts/outcome-done.md](concepts/outcome-done.md)** — Definition of Outcome Done（Output Done と Outcome Done の二重化）
 - **[concepts/example-mapping.md](concepts/example-mapping.md)** — 4 色マップによるビジネスルール網羅
 - **[concepts/three-amigos.md](concepts/three-amigos.md)** — PdO / Dev / QA 3 視点の並列サブエージェント orchestration
 - **[concepts/ai-decision-boundary.md](concepts/ai-decision-boundary.md)** — AI と人間の権限境界マスター表
 - **[concepts/holistic-testing.md](concepts/holistic-testing.md)** — Discover → Understand → Build → Deploy → Observe の 5 段階
-- **[concepts/cynefin.md](concepts/cynefin.md)** — Cynefin 4 区分と Chaotic 軽量フロー
+- **[concepts/cynefin.md](concepts/cynefin.md)** — Cynefin 4 区分と nature ラベル、判定不能時の分解、safe-to-fail プローブ
 - **[concepts/strategy.md](concepts/strategy.md)** — Strategy 4 性質（Intent / Focus / Coherence / Memorability）
 - **[concepts/quality-scoring.md](concepts/quality-scoring.md)** — 品質スコアリングの統一フォーマット
 - **[concepts/implementation-plan.md](concepts/implementation-plan.md)** — Implementation Plan 層（Story と Task の間の bridge ドキュメント）
+- **[concepts/backlog-health.md](concepts/backlog-health.md)** — バックログ 6 条件、分割の切り口、見積りを持たない理由、フィーチャーファクトリー化の兆候
+- **[concepts/tidy-first.md](concepts/tidy-first.md)** — 振る舞いの変更と構造の変更の分離、整頓のタイミング
 
 ---
 
@@ -107,7 +109,7 @@ Implementation Plan 必要性の判定基準は [concepts/implementation-plan.md
 
 ---
 
-## 9 つのスキル
+## 10 のスキル
 
 ### 1. `/agile-craft-vision` — ビジョン策定
 
@@ -253,7 +255,7 @@ Task Issue を XP ペアプログラミング体制で実装し、Draft PR を�
 agile-* スキル群と `docs/agile-workflow/` を一括で最新化する。`agile-setup-project` の Step 9 から委譲呼び出しされる他、定期実行 (月 1 回程度) で agile-* の最新版に追従できる。
 
 - `gh skill install` で 12 スキル (11 + 自己) を上書きインストール
-- `docs/agile-workflow/` 配下 12 ファイルを curl で取得 (配置先は対話で確認、デフォルト `docs/agile-workflow/`)
+- `docs/agile-workflow/` 配下 15 ファイルを curl で取得 (配置先は対話で確認、デフォルト `docs/agile-workflow/`)
 
 ---
 
@@ -307,3 +309,6 @@ Story の sub-issue として起票される Implementation Plan Issue は、エ
 - 📄 [The New New Product Development Game](https://hbr.org/1986/01/the-new-new-product-development-game)（Hirotaka Takeuchi & Ikujiro Nonaka, HBR 1986）— Scrum の起源論文（Self-organizing teams / Overlapping development phases）
 - 📖 [SCRUMMASTER THE BOOK](https://www.amazon.co.jp/s?k=SCRUMMASTER+THE+BOOK)（Zuzana Šochová）— #ScrumMasterWay モデル、サーバントリーダーシップ
 - 📖 [コーチング・アジャイル・チームス](https://www.amazon.co.jp/s?k=コーチング・アジャイル・チームス)（Lyssa Adkins）— アジャイルコーチング、Three Amigos のファシリテーション
+- 🌐 [cynefin.io](https://cynefin.io/) — Cynefin 原典 wiki。制約によるドメイン定義、混乱（Confused）と Aporetic、ダイナミクス、safe-to-fail probes、アンチパターン集
+- 🌐 [ryuzee.com](https://www.ryuzee.com/)（吉羽龍太郎）— 各スクラムイベント / 作成物の Deep Dive スライド群。スクラムガイドの規定と「実装の1つ」を腑分けし、バックログ運用・見積り・スプリントレビューの判断基準を与える
+- 📖 [Tidy First?](https://www.amazon.co.jp/s?k=Tidy+First+Kent+Beck) / [newsletter.kentbeck.com](https://newsletter.kentbeck.com/)（Kent Beck）— 振る舞いの変更と構造の変更の分離、結合とコストの等式、整頓のタイミング

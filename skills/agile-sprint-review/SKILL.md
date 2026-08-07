@@ -31,6 +31,20 @@ description: "Story の受け入れ確認 (acceptance verification) を一括処
 
 ---
 
+## 受け入れ確認の原則
+
+本スキルは AC のチェックを機械的に埋めるが、その出力をどう読むかには前提が要る。
+
+**AC 全チェックは Output Done であって Outcome Done ではない。** 受入基準を満たすコードが書けたかどうかと、ユーザーの行動が変わったかどうかは別の問いで、後者はリリース後の観測でしか分からない。Step 4 のサマリーで Story の Outcome Done を併記し、観測待ちであることを可視化する。「観測しない（理由: ...）」が宣言されている Story は対象外（[concepts/outcome-done.md](../../docs/agile-workflow/concepts/outcome-done.md)）。
+
+**価値はチームの外側で決まる。** AC の突き合わせは、作ると決めたものが作れたかの確認にとどまる。仮説が正しかったかは Outcome の観測結果を見て判断するので、AC が全部埋まったことを「価値が出た」と読み替えない。
+
+**完成の定義を満たさないものを Done に進めない。** 一部の AC が未達の Story を「おおむねできている」で Done にすると、誤った期待が残り、次に見た人は完了したものとして扱う。未達があるなら Reject して `In Coding Progress` に戻し、追加 Task を起票する。
+
+**確認するインクリメントが無いことを理由にスキップしない。** `Awaiting sprint review` に候補が無いなら回す必要は無いが、「今回は見せられるものが無いので飛ばす」は別の問題（Story が大きすぎるか、分割が縦に切れていないか）のサインとして扱う。
+
+---
+
 ## Workflow
 
 ```mermaid
@@ -181,6 +195,9 @@ verified な AC は `- [ ] AC item 1` → `- [x] AC item 1 (#1192で対応済み
 2. Story body 冒頭の概要を 1-3 行で抜粋
 3. 【受入基準】— 更新後の AC checklist をそのまま (verified は `- [x] ... (#1192で対応済み)`、unverified は `- [ ] ... (evidence なし)`)
 4. Plan があり AC を持つときのみ【Implementation Plan #M の受入基準】を同形式で
+5. 【Outcome Done】— Story body の Outcome Done テーブルから観測指標と観測タイミングを 1 行で抜粋し、`観測待ち` と添える。「観測しない（理由: ...）」が宣言されている Story はその 1 行をそのまま出す。テーブル自体が無い Story は本項目を省く
+
+Outcome Done を併記するのは、AC 全チェックが Output Done でしかないことを判断の場に残すためにある。ここで観測結果を待つわけではない（観測はリリース後）。
 
 冗長な情報 (関連 PR 一覧、リンク等) は載せない — checklist の evidence (`#1192`) からたどれる。サマリーは「**この Story を Done に進めていいか**」を判断するための最小情報に絞る。全 Story を出力したら Step 5 へ。
 
@@ -334,6 +351,8 @@ Plan mode の活用など共通定型は docs/agile-workflow/concepts/ai-decisio
 - **絶対に** PR との対応関係を雑に判定して evidence を間違って付けない — 確証が無ければ unverified のまま残す
 - **絶対に** Step 4 のサマリーに不要情報を入れない — Story 概要 + AC 状況のみ。関連 PR 一覧やリンク等は evidence からたどれるので省略
 - **絶対に** 本スキルを「Scrum セレモニーとして強制」しない — 起動頻度は決め打ちせず、ユーザー裁量で都度実行
+- **絶対に** AC 全 verified を「価値が出た」と読み替えない — AC が確認するのは Output Done まで。Outcome はリリース後の観測でしか分からない
+- **絶対に** 未達の AC がある Story を「おおむねできている」で Done に進めない — 誤った期待が残り、次に見た人は完了したものとして扱う。Reject して追加 Task を起票する
 
 ---
 
@@ -342,5 +361,6 @@ Plan mode の活用など共通定型は docs/agile-workflow/concepts/ai-decisio
 このスキルが参考にしている書籍 / 概念:
 
 - 📖 [アジャイルサムライ](https://www.amazon.co.jp/s?k=アジャイルサムライ) — Inception Deck / 受入確認の文化
+- 🌐 [ryuzee.com](https://www.ryuzee.com/)（吉羽龍太郎）— スプリントレビュー Deep Dive（承認会議・デモ会ではない、未完成のものは提示しない、価値はチームの外側で決まる）
 - `docs/agile-workflow/concepts/outcome-done.md` — Outcome Done の概念 (AC verify と切り分け)
 - `docs/agile-workflow/operations.md` — Status フロー / iteration の運用ルール

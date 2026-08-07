@@ -38,14 +38,17 @@ SKILLS=(
 DOC_FILES_ROOT=(README.md setup.md operations.md)
 DOC_FILES_CONCEPTS=(
   ai-decision-boundary.md
+  backlog-health.md
   cynefin.md
   example-mapping.md
   holistic-testing.md
   implementation-plan.md
+  iteration.md
   outcome-done.md
   quality-scoring.md
   strategy.md
   three-amigos.md
+  tidy-first.md
 )
 
 while [[ $# -gt 0 ]]; do

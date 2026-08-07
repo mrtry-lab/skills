@@ -1,21 +1,75 @@
-# Cynefin と Chaotic 軽量フロー
+# Cynefin と nature ラベル
 
 `agile-create-stories` の nature ラベルは Cynefin ドメインに対応する:
 
-| Cynefin ドメイン | nature ラベル | 行動原則 |
-|---|---|---|
-| Clear（明白） | `nature:implementable` | sense → categorize → respond（既知のパターンで対応） |
-| Complicated（煩雑） | `nature:implementable` | sense → analyze → respond（専門知識で対応） |
-| Complex（複雑） | `nature:experimental` | probe → sense → respond（実験で学ぶ） |
-| **Chaotic（混沌）** | **`nature:chaotic`** | **act → sense → respond（行動で安定化）** |
+| Cynefin ドメイン | 制約の性質 | nature ラベル | 行動原則 |
+|---|---|---|---|
+| Clear（自明系） | 固定的（rigid） | `nature:implementable` | sense → categorize → respond（既知のパターンで対応） |
+| Complicated（煩雑系） | 統治的（governing） | `nature:implementable` | sense → analyze → respond（専門知識で対応） |
+| Complex（複合系） | 可能化する（enabling） | `nature:experimental` | probe → sense → respond（実験で学ぶ） |
+| **Chaotic（混沌系）** | **有効な制約の不在** | **`nature:chaotic`** | **act → sense → respond（行動で安定化）** |
+| Confused（混乱） | 判別できていない | ラベルを貼らない | 分解して他ドメインへ抜ける |
 
 Clear と Complicated はパイプライン上区別する実用価値が薄いため、両方を `nature:implementable` でまとめている。Complex と Chaotic は行動原則が明確に違うため別ラベル。
+
+訳語は Complicated が煩雑系、Complex が複合系で、日本語の直感（複雑）と逆転する。混同を避けるため、判断の場では英語を併記する。
+
+ドメインを分けているのは難易度ではなく **制約の性質** である。Clear は制約が固定的なので誰でも同じ答えに至り、Complicated は制約が統治的なので専門性の境界の内側でだけ答えが出る。Complex では制約が可能化する側に回るため因果が事後にしか見えず、Chaotic では有効な制約が無いので行動と結果の関係を知る手段がない。「調べればわかるか」「やってみないとわからないか」という判定の問いは、この制約の性質を実務の言葉に翻訳したものにあたる。
+
+## 分類器として使うことの限界
+
+Cynefin の原典はこれを分類（categorization）のフレームワークではなく **文脈化（contextualization）** のフレームワークと定義しており、「すべてをドメインに押し込む」ことを名指しでアンチパターンに挙げている。ドメインは象限ではなく、境界は対称に引かれない。
+
+にもかかわらず agile-* は Story に単一の nature ラベルを貼る。GitHub Issue に載せられるのがラベルだからで、これは有界適用可能性（bounded applicability）を承知のうえでの割り切りである。割り切りの代償は3つの箇所に現れるので、そこだけは明示的に扱う。
+
+第一に、1つの Story が複数ドメインにまたがるとき、ラベルは1つしか貼れない。この場合は下記「どのドメインか決められないとき」の手順で Story を分解する。第二に、ドメインは Story の属性ではなく状況の属性なので、時間とともに移る。実験が成功した experimental Story を implementable に畳む手順を後述するのはこのためである。第三に、ラベルは判定の結論であって判定そのものではない。判定根拠を Story 本文に残さないと、後から見た人はラベルを所与の分類として受け取ってしまう。
+
+## どのドメインか決められないとき
+
+判定の問いに答えられない Story がある。これを無理に3つのラベルのどれかへ寄せるのは、Cynefin でいう **混乱（Confused）** の状態に自覚なくとどまることにあたり、原典が「それと知らずに混乱にいることは危険」と警告している状態そのものになる。危険なのは、混乱にいる人が自分の得意なドメインの作法を反射的に当てはめるからで、実装者なら implementable として仕様を書き始めてしまう。
+
+自覚したうえでこの状態を引き受ければ、抜け道がある。原典の手順は、課題を **最低次の一貫性（lowest level of coherence）** まで分解し、分解された断片ごとにドメインを判定することである。実務では次のように運用する:
+
+1. Story を「答えの出せる部分」と「出せない部分」に割る。「ログイン画面に2要素認証を足す」が判定不能なら、認証方式の選定（調べればわかる）と、ユーザーが離脱しないか（やってみないとわからない）に割れる
+2. 割った断片それぞれに判定の問いをかけ直す。ここで初めてラベルが決まる
+3. 断片が Story として成立するなら別 Story に切る。成立しないほど小さいなら、大きい側の Story に吸収して判定根拠に書き添える
+
+分解しても判定できない断片が残るなら、それは情報が足りていない。実験（experimental）に倒す。Cynefin 分類で意見が割れたとき experimental 寄りに倒すのと同じ理屈で、検証コストは実装の手戻りコストより安い。
+
+## experimental は実験1本ではなくプローブの束
+
+`nature:experimental` の Story に対して「スパイクを1本立てて結果を見る」のは、Complex ドメインの作法としては不十分である。1つの実験に賭けるのは1つの正解を予測して選ぶことであり、因果が事前に見えない領域でそれをやると賭けの分だけリスクが上がる。原典が示す **セーフ・トゥ・フェイル・プローブ** は、成り立ちうる仮説それぞれの周りに小さな実験を **並行して** 走らせる設計を取る。
+
+実験計画を書くときに満たすべき性質は4つある。
+
+- **並行ポートフォリオ**: 一貫性のある仮説すべてに対してプローブを立てる。互いに矛盾する仮説を同時に検証してよい。矛盾は排除する対象ではなく、探索の幅そのものになる
+- **小さく、局所的で、回復可能**: 失敗が封じ込められ、許容できる範囲に収まるよう設計する。判定基準として原典が挙げるのは「**プローブが1つも失敗しないなら、安全側に寄りすぎている**」で、全プローブ成功は設計が保守的すぎたことのサインになる
+- **増幅と減衰の条件を先に決める**: システムが応答したとき、望ましいパターンをどう増幅し、望ましくない結果をどう減衰させるかを実験の前に書く。撤退条件を後から決めると、サンクコストが判断を歪める
+- **失敗しても何かが学べる**: 仮説が棄却されたときに手元に残る知見を、実験設計の時点で言える状態にする
+
+どこを実験対象にするかは、原典の絞り込みの3問で決める。何を変えられるか。そのうち変化の影響を監視できるのはどこか。さらにそのうち、成功を容易に増幅し失敗を容易に減衰できるのはどこか。3問目まで残った箇所がプローブの置き場所になる。
+
+観測手段を実験設計に含める点は Definition of Outcome Done と同じ構造で、[concepts/outcome-done.md](outcome-done.md) の「動かなかったことを観測できる作りに最初からしておく」と同じ要求である。
+
+## experimental を implementable に畳む
+
+プローブが成功しても、そのまま実装に流し込むわけにはいかない。Cynefin のダイナミクスでは、Complex から Complicated への移行は **反復可能性が検証された点** で起きる。1回うまくいったことと、再現できることは違う。
+
+実験結果を受けて `/agile-create-stories` で新しい Story を作るとき、次を確認して初めて `nature:implementable` を貼る:
+
+- 同じ条件で再現したか。単発の成功はまだ Complex にとどまる
+- 成功したプローブの何が効いたかを説明できるか。説明できないなら因果はまだ事後的にしか見えていない
+- 受入基準を「{状況}のとき、{操作}したら、{結果}になる」の形で今すぐ書けるか
+
+3つとも満たさないなら、絞り込んだ条件でもう一度プローブを回す。この検証を飛ばして implementable に畳むと、未検証の前提の上に実装を積み上げることになり、`agile-create-stories` の NEVER が警告する状態と実質的に同じになる。
+
+chaotic に postmortem を必須にしているのと対称の仕組みで、どちらも「ドメインを移ったことを記録に残す」ための手当てにあたる。
 
 ## Chaotic 軽量フロー
 
 通常の `refine-story` → `implementation-plan-to-task` → `task-implementation` を流すと、緊急対応で時間がかかりすぎ、Cynefin Chaotic ドメインの「行動で安定化」原則に反する。Chaotic Story には以下のショートカットを適用:
 
-- **`agile-refine-story`**: Chaotic 軽量フロー分岐 — 受入基準のみ書く + PdO 視点 1 サブエージェントだけ走らせる。通常フローのビジョン整合レビュー / Example Mapping (ルール抽出) / Three Amigos 網羅性検査ステップはスキップ
+- **`agile-refine-story`**: Chaotic 軽量フロー分岐。受入基準のみ書く + PdO 視点 1 サブエージェントだけ走らせる。通常フローのビジョン整合レビュー / Example Mapping (ルール抽出) / Three Amigos 網羅性検査ステップはスキップ
 - **`agile-decompose-task-from-implementation-plan`**: 分解せず Story を 1 Task として扱い、即 `agile-implement-task` へ
 - **`agile-implement-task`**: 通常通り。ただし TDD を妥協しない（hotfix → 安定化後にテストを必ず追加）
 
@@ -35,11 +89,29 @@ Chaotic は学習機会。安定化後に **別 Issue** として:
 
 「単に急ぎ」「上司が機嫌悪い」「金曜夕方リリース」は Chaotic ではない。Chaotic は **事業継続が損なわれる切迫した状況** に限定する。濫用すると軽量フローの恩恵がなくなり、ただ受入基準が薄い Story が量産される。判定の問いは「いま行動を起こさないと事業や顧客に深刻な被害が出るか」。No なら通常フロー。
 
-`agile-create-stories/references/cynefin-guide.md` に Story 単位での具体的な分類例を記載している。
+## implementable に居座ることのリスク
+
+Cynefin で唯一「崖」として描かれる境界は、Clear と Chaotic のあいだにある **破局的折り畳み（catastrophic fold）** である。固定的な制約が今も効いていると過信したまま、その前提が崩れていることに気づかず落ちる。Clear への移行はコミットメントであり、そこからの帰還は高くつく。
+
+`nature:implementable` はパイプライン上で最も摩擦が少ないラベルなので、Story はここに滞留しやすい。滞留そのものが問題なのではなく、「これは既知のパターンだ」という判定が更新されないまま繰り返されることが問題になる。次の兆候が出たら、implementable の判定を疑って experimental に戻す:
+
+- 同じ種類の Story で、受入基準に無い挙動の手戻りが繰り返し出る
+- 「既存パターンに沿って」と書いた実装が、毎回パターンから外れる
+- 障害の postmortem で、原因が「想定していた前提が変わっていた」に着地する
+
+例外が続くことは、Complicated へ回帰する兆候として原典のダイナミクスにも現れる。ベストプラクティスが機能していないときにこそベストプラクティスを強化するのは、原典がアンチパターンとして列挙している行動にあたる。
+
+## 分類の記録
+
+`agile-create-stories/references/cynefin-guide.md` に Story 単位での具体的な分類例と判定フローチャートを記載している。判定した根拠は Story 本文に1行残す。ラベルだけが残ると、後から読む人はそれを所与の分類として扱ってしまい、状況が変わっても再判定されない。
 
 ---
 
 ## References
 
 - 📖 [不確実な世界を確実に生きる カネヴィンフレームワークへの招待](https://www.amazon.co.jp/s?k=不確実な世界を確実に生きる+カネヴィン)（コグニティブ・エッジ / 田村洋一）— Cynefin 4 区分（Clear / Complicated / Complex / Chaotic）と行動原則
-- 📦 [Scrum Guide Expansion Pack](https://scrumexpansion.org/) — Complexity 拡張章（Cynefin 4 区分の現代解釈）
+- 🌐 [Cynefin Domains](https://cynefin.io/wiki/Cynefin_Domains) — 制約による 3 主要ドメインの定義、5 ドメインの境界、破局的折り畳み
+- 🌐 [Cynefin Dynamics](https://cynefin.io/wiki/Cynefin_Dynamics) — ドメイン間移行、反復可能性の検証点、リミナリティ
+- 🌐 [Safe to fail probes](https://cynefin.io/wiki/Safe-to-fail_probes) — 並行ポートフォリオ、増幅と減衰、設計の 3 問
+- 🌐 [How to screw up Cynefin](https://cynefin.io/wiki/How_to_screw_up_Cynefin) — 「すべてをドメインに押し込む」等のアンチパターン集
+- 📦 [Scrum Guide Expansion Pack](https://scrumexpansion.org/) — Complexity 拡張章（Cynefin の現代解釈、Scrum の sweetspot を複合系と秩序系のリミナル空間に置く）
