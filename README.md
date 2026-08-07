@@ -13,6 +13,8 @@ gh skill install mrtry-lab/skills <skill-name> --agent claude-code --scope user
 
 両者は名前空間で分離されており、それぞれ独立してインストールできる。
 
+skill に加えて、このリポジトリは **plugin marketplace** も兼ねている。slash command と subagent と実行スクリプトをまとめて配布する必要があるものは、skill ではなく plugin として `plugins/` に置く。詳細は [同梱プラグイン](#同梱プラグイン) を参照。
+
 ---
 
 ## 同梱スキル一覧
@@ -60,6 +62,21 @@ gh skill install mrtry-lab/skills create-pull-request --agent claude-code --scop
 ```bash
 gh skill install mrtry-lab/skills deep-interrogation --agent claude-code --scope user
 ```
+
+---
+
+## 同梱プラグイン
+
+skill として配れないもの（複数の slash command、転送用 subagent、Node 実行スクリプトが一体で動くもの）は plugin にしてある。
+
+```bash
+/plugin marketplace add mrtry-lab/skills
+/plugin install <plugin-name>@mrtry-lab
+```
+
+| plugin | 役割 |
+|---|---|
+| [antigravity](plugins/antigravity/) | Claude Code から Google Antigravity CLI (`agy`) にタスクを委譲する。agent 定義の受け渡し、会話の再開、バックグラウンドジョブの回収に対応 |
 
 ---
 

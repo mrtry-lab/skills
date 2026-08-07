@@ -81,6 +81,18 @@ skill 側の正しい組み立て:
 
 ---
 
+## skill にするか plugin にするか
+
+このリポジトリは skill 集であり、同時に plugin marketplace でもある。既定は skill で、次のいずれかに当てはまるときだけ `plugins/` に置く。
+
+- 単一の入口では足りず、**複数の slash command** が要る (実行と状態確認と回収が別コマンドになる等)
+- **subagent 定義** を同梱して、主エージェントの context を分離する必要がある
+- **常時参照される実行スクリプト** があり、skill 本文ではなくコードが処理の主体になっている
+
+配布方法も違う。skill は `gh skill install`、plugin は `/plugin marketplace add mrtry-lab/skills` からインストールする。plugin が内部でだけ使う skill は `user-invocable: false` を付けて `plugins/<name>/skills/` に置き、`skills/` には出さない。
+
+---
+
 ## ディレクトリ構成
 
 ```
@@ -102,6 +114,17 @@ shared/
 └── references/           # 全 skill が参照する設定テンプレ (JSON)
     ├── github-projects.json.template
     └── team-context.json.template
+
+.claude-plugin/
+└── marketplace.json      # plugin marketplace の定義 (plugins/ 配下を列挙)
+
+plugins/<plugin-name>/
+├── .claude-plugin/plugin.json
+├── commands/             # slash command (/<plugin>:<command>)
+├── agents/               # subagent 定義
+├── skills/               # plugin 内部からだけ使う skill (user-invocable: false)
+├── scripts/              # 実行スクリプト + tests/
+└── README.md
 ```
 
 `docs/agile-workflow/concepts/` は **agile 運用そのものの概念** だけを置く。Claude Code 固有の指示 (AskUserQuestion の使い方等) はこのディレクトリには入れない (本ファイル CLAUDE.md か skills/<name>/SKILL.md に書く)。
