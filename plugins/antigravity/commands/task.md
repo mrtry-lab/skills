@@ -38,7 +38,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/agy-companion.mjs" task-resume-candidate
 Agent definitions:
 
 - `--agent <name>` selects an agent Antigravity already knows.
-- `--agent-file <path>` points at a markdown definition. The companion installs it where Antigravity discovers agents, then runs under that name. Pass both flags through untouched.
+- `--agent-file <path>` points at a markdown definition. The companion installs it into a customization root's `agents/` directory, then runs under that name. Pass both flags through untouched.
+- `--agent-scope workspace|global` chooses that root. Workspace is the default; global is `~/.gemini/config/agents/`. If the companion reports that Antigravity does not resolve the agent, relay the note as-is — do not silently rerun with a different scope.
 - If the user describes an agent by file path without the flag (for example "run this with ./agents/reviewer.md"), convert it to `--agent-file ./agents/reviewer.md` and drop the path from the task text.
 
 Operating rules:

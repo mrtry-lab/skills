@@ -178,9 +178,24 @@ export function renderSetup(report) {
     );
   }
 
-  if (report.agents.length > 0) {
-    lines.push('', '## Agent definitions in this workspace', '');
-    for (const agent of report.agents) lines.push(`- \`${agent.name}\` — ${agent.path}`);
+  lines.push('', '## Agents', '');
+  lines.push(`- workspace root: ${report.agentRoots?.workspace}`);
+  lines.push(`- global root: ${report.agentRoots?.global}`);
+
+  const resolved = report.resolvedAgents;
+  if (resolved === null) {
+    lines.push('- `agy agents` is unavailable on this build, so definitions cannot be verified.');
+  } else if (resolved.length === 0) {
+    lines.push('- Antigravity currently resolves no agents.');
+  } else {
+    lines.push(`- Antigravity resolves: ${resolved.map((name) => `\`${name}\``).join(', ')}`);
+  }
+
+  // A definition on disk that Antigravity does not resolve is the failure mode
+  // worth naming: workspace customizations are ignored in untrusted folders.
+  const unresolved = (report.agents || []).filter((agent) => !(resolved || []).includes(agent.name));
+  for (const agent of unresolved) {
+    lines.push(`- ⚠️ \`${agent.name}\` exists at ${agent.path} but is not resolved`);
   }
 
   return lines.join('\n');

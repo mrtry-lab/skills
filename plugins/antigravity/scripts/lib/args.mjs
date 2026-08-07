@@ -12,6 +12,7 @@ const VALUE_FLAGS = new Set([
   '--effort',
   '--agent',
   '--agent-file',
+  '--agent-scope',
   '--prompt-file',
   '--timeout',
   '--cwd',
@@ -176,6 +177,11 @@ export function buildTaskSpec(parsed, { cwd = process.cwd() } = {}) {
     throw new UsageError('--resume and --fresh cannot be combined');
   }
 
+  const agentScope = flags['agent-scope'] ? String(flags['agent-scope']) : 'workspace';
+  if (!['workspace', 'global'].includes(agentScope)) {
+    throw new UsageError(`--agent-scope must be workspace or global (got "${agentScope}")`);
+  }
+
   const resumeLast = Boolean(flags['resume-last'] || flags.resume) && !flags.fresh;
 
   return {
@@ -186,6 +192,7 @@ export function buildTaskSpec(parsed, { cwd = process.cwd() } = {}) {
     effort: flags.effort ? String(flags.effort) : null,
     agent: flags.agent ? String(flags.agent) : null,
     agentFile: flags['agent-file'] ? String(flags['agent-file']) : null,
+    agentScope,
     jsonSchema: flags['json-schema'] ? String(flags['json-schema']) : null,
     conversationId: flags.conversation ? String(flags.conversation) : null,
     resumeLast,

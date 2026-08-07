@@ -93,7 +93,7 @@ export function buildArgv(spec, capabilities) {
     } else {
       warnings.push(
         'No write-permission flag detected on this agy build. Edits depend on permissions.allow ' +
-          'in ~/.gemini/antigravity-cli/settings.json and may be soft-denied.',
+          'in ~/.gemini/settings.json and may be soft-denied.',
       );
     }
   }
@@ -131,11 +131,15 @@ export function parseOutput(stdout) {
   return { raw: null, response: text };
 }
 
+/** agy 1.1.11 reports `SUCCESS`, so status matching must not assume casing. */
+const FAILED_STATUS = /^(error|fail|cancel|abort|timeout)/i;
+
 export function normalizeResult({ raw, response }, { exitCode, stderr, warnings = [] }) {
   const usage = raw?.usage || null;
+  const status = raw?.status ? String(raw.status) : null;
   return {
-    ok: exitCode === 0 && (raw?.status ? raw.status !== 'error' : true),
-    status: raw?.status || (exitCode === 0 ? 'completed' : 'error'),
+    ok: exitCode === 0 && !(status && FAILED_STATUS.test(status)),
+    status: status || (exitCode === 0 ? 'completed' : 'error'),
     conversationId: raw?.conversation_id || raw?.conversationId || null,
     response: raw?.response ?? response ?? '',
     durationSeconds: raw?.duration_seconds ?? null,

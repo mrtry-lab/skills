@@ -118,6 +118,17 @@ test('normalizeResult maps snake_case fields and token usage', () => {
   assert.equal(result.usage.output, 4);
 });
 
+test('status matching ignores casing, as agy reports SUCCESS', () => {
+  const ok = normalizeResult({ raw: { status: 'SUCCESS', response: 'x' }, response: null }, { exitCode: 0, stderr: '' });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.status, 'SUCCESS');
+
+  for (const status of ['ERROR', 'Failed', 'CANCELLED', 'TIMEOUT']) {
+    const bad = normalizeResult({ raw: { status, response: '' }, response: null }, { exitCode: 0, stderr: '' });
+    assert.equal(bad.ok, false, `${status} should not count as success`);
+  }
+});
+
 test('runTask returns a normalized result from the CLI', async () => {
   const sandbox = makeSandbox('agy-run');
   try {

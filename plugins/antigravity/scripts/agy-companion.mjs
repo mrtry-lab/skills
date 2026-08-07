@@ -24,8 +24,14 @@ import { fileURLToPath } from 'node:url';
 
 import { UsageError, buildTaskSpec, parseArgs } from './lib/args.mjs';
 import { AgyError, readPromptFile, runTask } from './lib/agy.mjs';
-import { clearCapabilityCache, detectCapabilities } from './lib/capabilities.mjs';
-import { installAgentDefinition, listAgentDefinitions } from './lib/agent-defs.mjs';
+import { clearCapabilityCache, detectCapabilities, listRegisteredAgents } from './lib/capabilities.mjs';
+import {
+  globalAgentsDir,
+  installAgentDefinition,
+  listAgentDefinitions,
+  verifyAgentRegistered,
+  workspaceAgentsDir,
+} from './lib/agent-defs.mjs';
 import {
   TERMINAL_STATUSES,
   cancelJob,
@@ -81,9 +87,27 @@ function prepareSpec(parsed) {
   }
 
   if (spec.agentFile) {
-    const installed = installAgentDefinition({ file: spec.agentFile, cwd: spec.cwd, name: spec.agent });
+    const installed = installAgentDefinition({
+      file: spec.agentFile,
+      cwd: spec.cwd,
+      name: spec.agent,
+      scope: spec.agentScope,
+    });
     spec.agent = installed.name;
     spec.agentInstall = installed;
+
+    // A definition Antigravity does not load would silently run under the
+    // default agent, so confirm it resolves before the task starts.
+    const check = verifyAgentRegistered(installed.name, { cwd: spec.cwd });
+    spec.agentInstall.verified = check.verified;
+    if (!check.verified && check.reason === 'not-discovered') {
+      spec.agentWarning =
+        `Antigravity does not list "${installed.name}" after installing it to ${installed.path}. ` +
+        (installed.scope === 'workspace'
+          ? 'Workspace customizations are ignored in folders Antigravity does not trust. ' +
+            'Trust this folder in Antigravity, or rerun with --agent-scope global.'
+          : 'Check the definition frontmatter (name and description are required).');
+    }
   }
 
   if (!spec.timeout) {
@@ -92,6 +116,12 @@ function prepareSpec(parsed) {
 
   spec.storedConversationId = lastConversationId(spec.cwd);
   return spec;
+}
+
+/** Surface an unresolved agent definition alongside the CLI's own warnings. */
+function withAgentWarning(spec, result) {
+  if (spec.agentWarning) result.warnings = [spec.agentWarning, ...(result.warnings || [])];
+  return result;
 }
 
 /** Persist the conversation id so the next `--resume` continues this thread. */
@@ -117,7 +147,7 @@ async function commandTask(parsed) {
   const record = writeJob({ ...createJobRecord(spec, { cwd: spec.cwd }), status: 'running', pid: process.pid, startedAt: new Date().toISOString() });
 
   try {
-    const result = await runTask(spec);
+    const result = withAgentWarning(spec, await runTask(spec));
     recordConversation(spec, result);
     patchJob(record.id, {
       status: result.ok ? 'completed' : 'failed',
@@ -153,7 +183,7 @@ async function commandExecJob(parsed) {
   patchJob(record.id, { status: 'running', pid: process.pid, startedAt: new Date().toISOString() });
 
   try {
-    const result = await runTask(record.spec);
+    const result = withAgentWarning(record.spec, await runTask(record.spec));
     recordConversation(record.spec, result);
     patchJob(record.id, {
       status: result.ok ? 'completed' : 'failed',
@@ -262,7 +292,9 @@ function commandResumeCandidate() {
 }
 
 function settingsReport() {
-  const file = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'settings.json');
+  // Verified against agy 1.1.11: settings live at ~/.gemini/settings.json, not
+  // under the antigravity-cli state directory.
+  const file = path.join(os.homedir(), '.gemini', 'settings.json');
   if (!fs.existsSync(file)) {
     return {
       settingsFound: false,
@@ -325,7 +357,9 @@ async function commandSetup(parsed) {
     version: capabilities.version || null,
     flags: capabilities.flags || {},
     missingCritical: CRITICAL_FLAGS.filter((flag) => capabilities.flags?.[flag] === false),
-    agents: listAgentDefinitions(),
+    agentRoots: { workspace: workspaceAgentsDir(), global: globalAgentsDir() },
+    agents: [...listAgentDefinitions(process.cwd(), 'workspace'), ...listAgentDefinitions(process.cwd(), 'global')],
+    resolvedAgents: capabilities.installed ? listRegisteredAgents({ cwd: process.cwd() }) : null,
     authenticated: false,
     authChecked: false,
     authNote: 'not checked (--no-probe).',

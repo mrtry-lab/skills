@@ -107,6 +107,49 @@ test('a missing definition file is an actionable error', () => {
   }
 });
 
+test('listAgentDefinitions follows symlinked definitions', () => {
+  const sandbox = makeSandbox('agy-defs-symlink');
+  try {
+    withAgentsDir(sandbox, () => {
+      const dir = agentsDir(sandbox.workspace);
+      fs.mkdirSync(dir, { recursive: true });
+
+      // Definitions are often symlinked in from another checkout.
+      const real = path.join(sandbox.workspace, 'elsewhere.md');
+      fs.writeFileSync(real, '---\nname: linked\n---\nbody\n');
+      fs.symlinkSync(real, path.join(dir, 'linked.md'));
+
+      // The directory form must survive a symlink too.
+      const realDir = path.join(sandbox.workspace, 'bundle');
+      fs.mkdirSync(realDir, { recursive: true });
+      fs.writeFileSync(path.join(realDir, 'AGENT.md'), '---\nname: bundled\n---\nbody\n');
+      fs.symlinkSync(realDir, path.join(dir, 'bundled'));
+
+      assert.deepEqual(
+        listAgentDefinitions(sandbox.workspace).map((agent) => agent.name),
+        ['bundled', 'linked'],
+      );
+    });
+  } finally {
+    sandbox.cleanup();
+  }
+});
+
+test('a broken symlink is skipped rather than throwing', () => {
+  const sandbox = makeSandbox('agy-defs-broken-link');
+  try {
+    withAgentsDir(sandbox, () => {
+      const dir = agentsDir(sandbox.workspace);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.symlinkSync(path.join(sandbox.workspace, 'gone.md'), path.join(dir, 'gone.md'));
+
+      assert.deepEqual(listAgentDefinitions(sandbox.workspace), []);
+    });
+  } finally {
+    sandbox.cleanup();
+  }
+});
+
 test('listAgentDefinitions reports what Antigravity can discover', () => {
   const sandbox = makeSandbox('agy-defs-list');
   try {

@@ -9,6 +9,8 @@
  *   FAKE_AGY_VERSION    version string reported by --version   (default 1.2.3)
  *   FAKE_AGY_FLAGS      comma-separated flags advertised by --help
  *   FAKE_AGY_MODE       ok | unauth | fail | slow              (default ok)
+ *   FAKE_AGY_AGENTS     comma-separated names listed by `agy agents`
+ *   FAKE_AGY_AGENT_DIRS comma-separated dirs scanned for agent definitions
  *   FAKE_AGY_RESPONSE   response text in the JSON payload
  *   FAKE_AGY_ARGV_LOG   file to append the received argv to, one JSON array per line
  */
@@ -43,6 +45,29 @@ function flags() {
 
 if (argv.includes('--version')) {
   process.stdout.write(`agy ${process.env.FAKE_AGY_VERSION || '1.2.3'}\n`);
+  process.exit(0);
+}
+
+// `agy agents` lists resolvable agents. Real Antigravity scans the agents/
+// directory of each customization root; the fixture scans whatever dirs the
+// test points it at, so discovery can be simulated without the real CLI.
+if (argv[0] === 'agents' || argv[0] === 'agent') {
+  const names = new Set(
+    (process.env.FAKE_AGY_AGENTS || '').split(',').map((name) => name.trim()).filter(Boolean),
+  );
+  for (const dir of (process.env.FAKE_AGY_AGENT_DIRS || '').split(',').filter(Boolean)) {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isFile() && entry.name.endsWith('.md')) names.add(entry.name.replace(/\.md$/, ''));
+      else if (entry.isDirectory()) names.add(entry.name);
+    }
+  }
+  for (const name of names) process.stdout.write(`${name}\n`);
   process.exit(0);
 }
 

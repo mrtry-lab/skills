@@ -29,7 +29,8 @@ Primary helper:
 | `--resume` | Continues the conversation stored for this workspace |
 | `--fresh` | Starts a new conversation even if one is stored |
 | `--agent <name>` | Passes `--agent` through to `agy` |
-| `--agent-file <path>` | Installs the definition where Antigravity discovers agents, then runs under its derived name |
+| `--agent-file <path>` | Installs the definition into a customization root's `agents/` directory, then runs under its derived name |
+| `--agent-scope <workspace\|global>` | Which root. Default `workspace` (`<repo>/.agents/agents/`); `global` is `~/.gemini/config/agents/` |
 | `--prompt-file <path>` | Reads the task text from a file, for prompts too long for one command line |
 | `--model <slug>` | Passes `--model` through |
 | `--effort <low\|medium\|high>` | Passes `--effort` through |
@@ -41,6 +42,8 @@ Primary helper:
 | `--timeout <duration>` | Overrides the run timeout (default 5m foreground, 30m background) |
 
 The companion probes `agy --help` and drops flags the installed build does not support, reporting each drop as a note in its output. A flag that does nothing is therefore visible to the user rather than silently ignored.
+
+After installing an `--agent-file` definition, the companion runs `agy agents` to confirm Antigravity resolves it. Workspace customizations are ignored in folders Antigravity does not trust, so an unverified agent produces a note telling the user to trust the folder or rerun with `--agent-scope global`. Do not retry the run yourself when that note appears — pass it through and let the user decide.
 
 ## Command selection
 

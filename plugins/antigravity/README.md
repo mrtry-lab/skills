@@ -49,6 +49,7 @@ headless 実行はキャッシュ済み認証を再利用する。
 - `--resume` / `--fresh`: ワークスペースに保存された会話を継続するか、新規に始めるか
 - `--agent <name>`: Antigravity が既に知っている agent を指名する
 - `--agent-file <path>`: markdown の agent 定義を渡す。詳細は次節
+- `--agent-scope <workspace|global>`: `--agent-file` の配置先。既定は workspace
 - `--model <slug>` / `--effort <low\|medium\|high>`: モデルと推論量。指定しなければ Antigravity の既定に従う
 - `--json-schema <schema>`: 構造化出力を強制する
 - `--write` / `--read-only`: 書き込みを許すか、レビューや調査に留めるか
@@ -65,14 +66,31 @@ Antigravity 側の agent 指定には 2 つの経路がある。
 **既存 agent の指名** は `--agent <name>` をそのまま `agy --agent` に渡す。
 
 **定義ファイルの投入** は `--agent-file <path>` で行う。
-companion が定義ファイルをワークスペースの `.agents/skills/<name>.md` に配置してから、その名前で `agy --agent` を起動する。
+Antigravity は customization root の `agents/` ディレクトリから agent を探す。root は 2 つある。
+
+| scope | 配置先 | 性質 |
+| --- | --- | --- |
+| `workspace` (既定) | `<リポジトリルート>/.agents/agents/` | プロジェクト単位。コミットしてチームで共有できる |
+| `global` | `~/.gemini/config/agents/` | 全プロジェクトに効く |
+
+どちらの root も `<name>.md` と `<name>/AGENT.md` の両形式を受け付ける。
+companion は定義ファイルを `<name>.md` として配置し、その名前で `agy --agent` を起動する。
 agent 名は frontmatter の `name:` から取り、なければファイル名から導出する。
 同一内容の定義が既に置かれている場合は書き込みを行わないので、繰り返し実行しても作業ツリーは汚れない。
-
 配置先は `ANTIGRAVITY_AGENTS_DIR` で上書きできる。
-Antigravity 側が将来ディレクトリを変えた場合の逃げ道として用意してある。
 
-プロジェクトルートの `AGENTS.md` はプロジェクト側の資産として扱い、プラグインからは一切触らない。
+### 配置しただけでは足りない
+
+Antigravity は信頼していないフォルダのワークスペース customization を読み込まない。
+配置に成功しても agent が適用されず、既定の agent で黙って実行される事故が起きうる。
+
+そこで companion は配置直後に `agy agents` を実行し、その名前が解決されるかを確認する。
+解決されなければタスクの出力に注記を出し、フォルダを Antigravity で信頼するか `--agent-scope global` を使うよう促す。
+
+`/antigravity:setup` でも同じ確認ができる。
+両 root にある定義ファイルと、Antigravity が実際に解決している agent 名を突き合わせ、食い違いを警告として並べる。
+
+プロジェクトルートの `AGENTS.md` は rule として扱われるプロジェクト側の資産なので、プラグインからは一切触らない。
 
 ## 仕組み
 
@@ -94,11 +112,11 @@ Antigravity CLI はまだ若く、headless 用フラグの綴りがリリース�
 ### 権限
 
 headless モードには対話プロンプトがない。
-確認を求めるはずのツールは `~/.gemini/antigravity-cli/settings.json` の `permissions.allow` に従って処理され、該当する許可がなければ soft-deny される。
+確認を求めるはずのツールは `~/.gemini/settings.json` の `permissions.allow` に従って処理され、該当する許可がなければ soft-deny される。
 つまり許可設定なしで `--write` を使うと、書き込みが黙って空振りしうる。
 
 `/antigravity:setup` はこの設定ファイルの有無と許可ルール数を検査する。
-`--write` は検出できた範囲の許可フラグしか付けない。
+`--write` は `--mode=accept-edits` に対応づける。
 全許可をスキップする `--dangerously-skip-permissions` は `--yolo` を明示したときだけ付き、`--write` から自動で昇格することはない。
 
 ### 状態の保存先
@@ -115,14 +133,23 @@ Claude Code が `CLAUDE_SESSION_ID` を渡す環境では、それも鍵に含�
 ジョブレコードが「実行中」と主張していても、プロセスが既に死んでいることはある。
 読み出しのたびに pid の生死と突き合わせ、食い違えば `orphaned` に落とす。
 
+## 検証済みの動作
+
+agy 1.1.11 (macOS / Homebrew) に対して次を実機で確認している。
+
+- companion が使う 11 個のフラグはすべて実在し、`--mode` は `accept-edits` と `plan` を取る
+- 単発タスクが JSON 出力を返し、会話 ID とトークン使用量が取れる
+- `--resume` が同じ会話 ID を継続し、前のターンの内容を保持する
+- `--agent-scope global` で配置した定義が実際に適用される
+- 未信頼フォルダでは workspace 配置の定義が適用されず、その場合は注記が出る
+
+`agy` の `status` フィールドは `SUCCESS` のように大文字で返るため、成否判定は大小文字を区別しない。
+
 ## 制限
 
-実装時点で `agy` の実機検証は行っていない。
-公式の headless ドキュメントに沿って組み、フラグ差分は実行時検出で吸収する設計にしてある。
-未確認の点は次の 2 つ。
-
-- **書き込み許可のフラグの綴り**。ドキュメント間で `--mode=accept-edits` と `--dangerously-skip-permissions` の記述が食い違っている。companion は `--mode` を検出できたときだけ `--mode=accept-edits` を付け、検出できなければ注記を出して settings.json の許可設定に委ねる
-- **agent 定義の探索パス**。`.agents/skills/` を既定にしているが、`agy inspect` で実際の読み込み先を確認したうえで必要なら `ANTIGRAVITY_AGENTS_DIR` で調整する
+`agy agents` はまれに応答しなくなる。
+companion の呼び出しには 15 秒の上限を設けてあり、超えた場合は「確認できなかった」として扱う。
+配置に失敗したかのような誤った警告は出さない。
 
 レビュー用のコマンド (`review` / `adversarial-review` 相当) は入れていない。
 `--json-schema` で構造化レビュー出力は作れるので、拡張の候補として残している。

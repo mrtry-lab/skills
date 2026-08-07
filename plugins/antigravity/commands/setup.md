@@ -33,7 +33,7 @@ If `missingCritical` is non-empty:
 - Report which flags are missing and that updating the CLI restores structured output and conversation resume.
 
 If `settingsFound` is false:
-- Point out that headless runs soft-deny tools that would normally ask for confirmation, and that write-capable delegation needs `permissions.allow` entries in `~/.gemini/antigravity-cli/settings.json`.
+- Point out that headless runs soft-deny tools that would normally ask for confirmation, and that write-capable delegation needs `permissions.allow` entries in `~/.gemini/settings.json`.
 
 Output rules:
 - Present the setup findings to the user as a short readable summary. Do not dump the raw JSON.

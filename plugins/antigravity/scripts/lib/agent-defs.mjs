@@ -1,18 +1,25 @@
 /**
  * Handing agent definitions to Antigravity.
  *
- * `agy --agent <name>` selects an agent the CLI already knows about. To run an
- * agent that only exists as a markdown file, the definition has to be placed
- * where Antigravity discovers it first. Antigravity reads agent definitions
- * from `.agents/skills/` in the project root; ANTIGRAVITY_AGENTS_DIR overrides
- * that if a future release moves the directory.
+ * `agy --agent <name>` selects an agent the CLI can resolve. Antigravity finds
+ * agents in the `agents/` directory of a customization root, accepting either
+ * `agents/<name>.md` or `agents/<name>/AGENT.md`. Two roots matter here:
+ *
+ *   workspace  <repo>/.agents/agents/        project-scoped, committable
+ *   global     ~/.gemini/config/agents/      applies to every project
+ *
+ * Verified against agy 1.1.11. Workspace customizations are only picked up in
+ * folders Antigravity trusts, so an install is always verified with
+ * `agy agents` rather than assumed to have worked.
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { listRegisteredAgents } from './capabilities.mjs';
 import { resolveWorkspace } from './state.mjs';
 
-const DEFAULT_AGENTS_SUBDIR = path.join('.agents', 'skills');
+export const AGENT_SCOPES = new Set(['workspace', 'global']);
 
 export class AgentDefinitionError extends Error {
   constructor(message) {
@@ -22,10 +29,22 @@ export class AgentDefinitionError extends Error {
   }
 }
 
-export function agentsDir(cwd = process.cwd()) {
+export function globalAgentsDir() {
+  return path.join(os.homedir(), '.gemini', 'config', 'agents');
+}
+
+export function workspaceAgentsDir(cwd = process.cwd()) {
+  return path.join(resolveWorkspace(cwd), '.agents', 'agents');
+}
+
+/**
+ * Where a definition gets written. ANTIGRAVITY_AGENTS_DIR overrides both
+ * scopes, as an escape hatch if a future release moves the directory.
+ */
+export function agentsDir(cwd = process.cwd(), scope = 'workspace') {
   const override = process.env.ANTIGRAVITY_AGENTS_DIR;
   if (override) return path.resolve(override);
-  return path.join(resolveWorkspace(cwd), DEFAULT_AGENTS_SUBDIR);
+  return scope === 'global' ? globalAgentsDir() : workspaceAgentsDir(cwd);
 }
 
 /** Read `name:` out of YAML frontmatter, if the file has any. */
@@ -46,13 +65,17 @@ function slugify(value) {
 }
 
 /**
- * Copy a definition file into the discovery directory and return the agent
- * name to pass to `agy --agent`.
+ * Copy a definition into the discovery directory and return the agent name to
+ * pass to `agy --agent`.
  *
  * An identical file already in place is left alone so repeated runs do not
  * churn the working tree.
  */
-export function installAgentDefinition({ file, cwd = process.cwd(), name = null }) {
+export function installAgentDefinition({ file, cwd = process.cwd(), name = null, scope = 'workspace' }) {
+  if (!AGENT_SCOPES.has(scope)) {
+    throw new AgentDefinitionError(`--agent-scope must be workspace or global (got "${scope}")`);
+  }
+
   const source = path.resolve(cwd, file);
   let content;
   try {
@@ -67,11 +90,11 @@ export function installAgentDefinition({ file, cwd = process.cwd(), name = null 
     throw new AgentDefinitionError(`Cannot derive an agent name from "${file}".`);
   }
 
-  const dir = agentsDir(cwd);
+  const dir = agentsDir(cwd, scope);
   const target = path.join(dir, `${agentName}.md`);
 
   if (path.resolve(target) === source) {
-    return { name: agentName, path: target, action: 'already-in-place' };
+    return { name: agentName, path: target, scope, action: 'already-in-place' };
   }
 
   let action = 'installed';
@@ -83,21 +106,56 @@ export function installAgentDefinition({ file, cwd = process.cwd(), name = null 
     fs.writeFileSync(target, content, 'utf8');
   }
 
-  return { name: agentName, path: target, action };
+  return { name: agentName, path: target, scope, action };
 }
 
-/** Agent definitions Antigravity can currently discover for this workspace. */
-export function listAgentDefinitions(cwd = process.cwd()) {
-  const dir = agentsDir(cwd);
+/**
+ * Confirm Antigravity actually resolves the freshly installed agent.
+ *
+ * Workspace customizations are ignored in untrusted folders, and a silently
+ * ignored definition would otherwise surface as a confusing run under the
+ * default agent.
+ */
+export function verifyAgentRegistered(name, { cwd = process.cwd() } = {}) {
+  const agents = listRegisteredAgents({ cwd });
+  if (agents === null) return { verified: false, reason: 'unavailable', agents: null };
+  if (agents.includes(name)) return { verified: true, agents };
+  return { verified: false, reason: 'not-discovered', agents };
+}
+
+/** Definitions present in a scope's directory, whether or not agy loads them. */
+export function listAgentDefinitions(cwd = process.cwd(), scope = 'workspace') {
+  const dir = agentsDir(cwd, scope);
+  let entries;
   try {
-    return fs
-      .readdirSync(dir)
-      .filter((entry) => entry.endsWith('.md'))
-      .map((entry) => ({ name: entry.replace(/\.md$/, ''), path: path.join(dir, entry) }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    entries = fs.readdirSync(dir, { withFileTypes: true });
   } catch {
     return [];
   }
+
+  return entries
+    .flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      // Definitions are commonly symlinked in from another checkout, and
+      // Dirent reports a symlink as neither file nor directory, so resolve the
+      // target rather than trusting the entry type.
+      let stats;
+      try {
+        stats = fs.statSync(full);
+      } catch {
+        return [];
+      }
+
+      if (stats.isFile() && entry.name.endsWith('.md')) {
+        return [{ name: entry.name.replace(/\.md$/, ''), path: full, scope }];
+      }
+      // Antigravity also accepts the directory form, agents/<name>/AGENT.md.
+      if (stats.isDirectory() && fs.existsSync(path.join(full, 'AGENT.md'))) {
+        return [{ name: entry.name, path: path.join(full, 'AGENT.md'), scope }];
+      }
+      return [];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export const internals = { DEFAULT_AGENTS_SUBDIR, slugify };
+export const internals = { slugify };

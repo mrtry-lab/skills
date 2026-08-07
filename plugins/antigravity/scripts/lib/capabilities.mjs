@@ -33,12 +33,27 @@ export function agyBinary() {
   return process.env.ANTIGRAVITY_AGY_BIN || 'agy';
 }
 
-function runAgy(args, { timeout = 15000 } = {}) {
+function runAgy(args, { timeout = 15000, cwd } = {}) {
   return spawnSync(agyBinary(), args, {
     encoding: 'utf8',
     timeout,
+    cwd,
     windowsHide: true,
   });
+}
+
+/**
+ * Agent names `agy` can currently resolve, via its `agents` subcommand.
+ * Returns null when the subcommand is unavailable, which is different from an
+ * install that simply has no agents defined.
+ */
+export function listRegisteredAgents({ cwd } = {}) {
+  const result = runAgy(['agents'], { cwd });
+  if (result.error || result.status !== 0) return null;
+  return (result.stdout || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
 }
 
 /**
@@ -61,14 +76,15 @@ export function probeBinary() {
   return { installed: true, version, binary: agyBinary() };
 }
 
+/**
+ * `agy --help` lists every flag, print-mode ones included, so one call is
+ * enough. Never probe with `-p --help`: `-p` takes a value, so that would run
+ * "--help" as an actual prompt and bill a real model call.
+ */
 function helpText() {
-  const seen = [];
-  for (const args of [['--help'], ['-p', '--help']]) {
-    const result = runAgy(args);
-    if (result.error) break;
-    seen.push(`${result.stdout || ''}\n${result.stderr || ''}`);
-  }
-  return seen.join('\n');
+  const result = runAgy(['--help']);
+  if (result.error) return '';
+  return `${result.stdout || ''}\n${result.stderr || ''}`;
 }
 
 function detectFromHelp(text) {

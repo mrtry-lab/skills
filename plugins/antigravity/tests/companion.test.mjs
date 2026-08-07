@@ -25,9 +25,12 @@ function argvLog(sandbox) {
   return {
     file,
     read,
-    /** Real task invocations, with the capability probes filtered out. */
+    /**
+     * Real task invocations only. Capability probes (`--help`, `--version`)
+     * and the agent listing (`agents`) share the same log.
+     */
     runs() {
-      return read().filter((argv) => !argv.includes('--help') && !argv.includes('--version'));
+      return read().filter((argv) => argv.includes('-p'));
     },
   };
 }
@@ -120,25 +123,80 @@ test('--fresh ignores the stored conversation', async () => {
   }
 });
 
-test('--agent-file installs the definition and runs under its name', async () => {
+test('--agent-file installs into the workspace agents root and runs under its name', async () => {
   const sandbox = makeSandbox('agy-agent-file');
   const log = argvLog(sandbox);
+  const installed = path.join(sandbox.workspace, '.agents', 'agents', 'strict-reviewer.md');
   try {
     const definition = path.join(sandbox.workspace, 'reviewer.md');
     fs.writeFileSync(definition, '---\nname: Strict Reviewer\n---\nBe strict.\n');
 
-    const { code } = await runCompanion(['task', '--agent-file', definition, 'review the patch'], {
+    const { code, stdout } = await runCompanion(['task', '--agent-file', definition, 'review the patch'], {
       sandbox,
-      env: { FAKE_AGY_ARGV_LOG: log.file },
+      // Point the fixture's `agents` listing at the same root agy would scan.
+      env: {
+        FAKE_AGY_ARGV_LOG: log.file,
+        FAKE_AGY_AGENT_DIRS: path.join(sandbox.workspace, '.agents', 'agents'),
+      },
     });
     assert.equal(code, 0);
-
-    const installed = path.join(sandbox.workspace, '.agents', 'skills', 'strict-reviewer.md');
-    assert.ok(fs.existsSync(installed), 'definition should be installed where agy discovers agents');
+    assert.ok(fs.existsSync(installed), 'definition should land in <workspace>/.agents/agents/');
+    assert.ok(!/does not list/.test(stdout), 'a resolved agent should not warn');
 
     const run = log.runs()[0];
     assert.equal(run[run.indexOf('--agent') + 1], 'strict-reviewer');
     assert.equal(run[run.indexOf('-p') + 1], 'review the patch');
+  } finally {
+    sandbox.cleanup();
+  }
+});
+
+test('an agent Antigravity does not resolve is reported instead of running silently', async () => {
+  const sandbox = makeSandbox('agy-agent-unresolved');
+  try {
+    const definition = path.join(sandbox.workspace, 'ghost.md');
+    fs.writeFileSync(definition, '---\nname: ghost\n---\nBoo.\n');
+
+    // No FAKE_AGY_AGENT_DIRS, so the fixture resolves nothing: the same shape
+    // as an untrusted workspace whose customizations agy ignores.
+    const { code, stdout } = await runCompanion(['task', '--agent-file', definition, 'do it'], {
+      sandbox,
+    });
+    assert.equal(code, 0);
+    assert.match(stdout, /does not list "ghost"/);
+    assert.match(stdout, /--agent-scope global/);
+  } finally {
+    sandbox.cleanup();
+  }
+});
+
+test('--agent-scope global installs outside the workspace', async () => {
+  const sandbox = makeSandbox('agy-agent-global');
+  const globalDir = path.join(sandbox.root, 'global-agents');
+  try {
+    const definition = path.join(sandbox.workspace, 'helper.md');
+    fs.writeFileSync(definition, '---\nname: helper\n---\nHelp.\n');
+
+    const { code } = await runCompanion(
+      ['task', '--agent-file', definition, '--agent-scope', 'global', 'do it'],
+      { sandbox, env: { ANTIGRAVITY_AGENTS_DIR: globalDir, FAKE_AGY_AGENT_DIRS: globalDir } },
+    );
+    assert.equal(code, 0);
+    assert.ok(fs.existsSync(path.join(globalDir, 'helper.md')));
+    assert.ok(!fs.existsSync(path.join(sandbox.workspace, '.agents')));
+  } finally {
+    sandbox.cleanup();
+  }
+});
+
+test('an invalid --agent-scope is rejected before anything runs', async () => {
+  const sandbox = makeSandbox('agy-agent-scope-bad');
+  try {
+    const { code, stdout } = await runCompanion(['task', '--agent-scope', 'sideways', 'do it'], {
+      sandbox,
+    });
+    assert.equal(code, 1);
+    assert.match(stdout, /--agent-scope must be workspace or global/);
   } finally {
     sandbox.cleanup();
   }
