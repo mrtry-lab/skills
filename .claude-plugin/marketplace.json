@@ -1,0 +1,21 @@
+{
+  "name": "mrtry-lab",
+  "owner": {
+    "name": "mrtry-lab"
+  },
+  "metadata": {
+    "description": "Claude Code plugins from mrtry-lab.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "antigravity",
+      "description": "Delegate tasks to the Antigravity CLI (agy) from Claude Code, with agent definitions and background jobs.",
+      "version": "0.1.0",
+      "author": {
+        "name": "mrtry-lab"
+      },
+      "source": "./plugins/antigravity"
+    }
+  ]
+}
