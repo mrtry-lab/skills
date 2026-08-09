@@ -16,6 +16,15 @@
         "name": "mrtry-lab"
       },
       "source": "./plugins/antigravity"
+    },
+    {
+      "name": "create",
+      "description": "Create GitHub issues, pull requests, Agent Skills, and Claude Code subagents. Skill and agent generation follows a three-layer prompt model shared across Claude, GPT, and Gemini.",
+      "version": "0.1.0",
+      "author": {
+        "name": "mrtry-lab"
+      },
+      "source": "./plugins/create"
     }
   ]
 }

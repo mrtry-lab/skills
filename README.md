@@ -6,14 +6,19 @@ Claude Code 用のスキル集。`gh skill install`（GitHub 公式、2026-04 �
 gh skill install mrtry-lab/skills <skill-name> --agent claude-code --scope user
 ```
 
-このリポジトリには **2 系統** の skill がある:
+配布の形は 2 つある。
+
+**skill**（`gh skill install`）— `skills/<name>/` が配布単位。単体で完結するものを置く。
 
 - **`agile-*`** — **GitHub Project (v2) をベースにしたプロダクト開発ワークフロー** 専用。Epic → Story → Implementation Plan / Task → PR の 4 層 Issue 階層、GitHub Projects のステータス管理 / Backlog・Sprint・Overview ビュー / Workflows 連動、テンプレ強制構造、Issue Type による分類など、Project 機能をフル活用した運用を担う。詳細・前提条件・セットアップは **[docs/agile-workflow/](docs/agile-workflow/)** を参照
-- **`create-*`（軽量版）** — 普通の GitHub プロジェクト向け。「`.github/` にテンプレあったら使う」程度のシンプルさ。プレースホルダ置換も追加スクリプトも不要
+- **`deep-interrogation`** — 要約・メタ分析を深くする思考規範
 
-両者は名前空間で分離されており、それぞれ独立してインストールできる。
+**plugin**（`/plugin install`）— 複数の slash command や subagent を束ねるもの、および **複数 skill が資料を共有するもの**。共有資料は skill の配布単位の外に出てしまうため、plugin にして `${CLAUDE_PLUGIN_ROOT}` から参照する。
 
-skill に加えて、このリポジトリは **plugin marketplace** も兼ねている。slash command と subagent と実行スクリプトをまとめて配布する必要があるものは、skill ではなく plugin として `plugins/` に置く。詳細は [同梱プラグイン](#同梱プラグイン) を参照。
+- **`create`** — Issue / PR / Agent Skill / subagent 定義を作る 4 skill。普通の GitHub プロジェクト向けの軽量版で、`skill` と `agent` はモデル別プロンプト最適化の差分表を共有する
+- **`antigravity`** — Antigravity CLI (`agy`) へのタスク委譲
+
+agile 運用の Issue 起票は `agile-*`、それ以外の普通のリポジトリは `/create:issue` という住み分け。
 
 ---
 
@@ -37,22 +42,6 @@ skill に加えて、このリポジトリは **plugin marketplace** も兼ね�
 | [agile-setup-project](skills/agile-setup-project/) | 初回セットアップ用。GitHub Project の作成・Status オプション登録・shared references 生成を対話で完了 |
 | [agile-update-skills](skills/agile-update-skills/) | agile-* スキル群と docs/agile-workflow/ を一括で最新化。定期実行可 |
 
-### 軽量版 — 普通の GitHub プロジェクト向け
-
-| skill | 役割 |
-|---|---|
-| [create-issue](skills/create-issue/) | `.github/ISSUE_TEMPLATE/` を使ってシンプルに Issue 作成 |
-| [create-pull-request](skills/create-pull-request/) | `.github/pull_request_template.md` を使ってシンプルに Draft PR 作成 |
-
-軽量版だけ使う場合:
-
-```bash
-gh skill install mrtry-lab/skills create-issue --agent claude-code --scope user
-gh skill install mrtry-lab/skills create-pull-request --agent claude-code --scope user
-```
-
-軽量版はインストールしてすぐ使える（テンプレが `.github/` にあれば使う、無ければ汎用構造で対話的に作成）。
-
 ### 思考・文章規範
 
 | skill | 役割 |
@@ -67,7 +56,7 @@ gh skill install mrtry-lab/skills deep-interrogation --agent claude-code --scope
 
 ## 同梱プラグイン
 
-skill として配れないもの（複数の slash command、転送用 subagent、Node 実行スクリプトが一体で動くもの）は plugin にしてある。
+skill 単体で配れないものは plugin にしてある。複数の slash command が要るもの、転送用 subagent や Node 実行スクリプトと一体で動くもの、そして **複数 skill が同じ資料を共有するもの**（skill 単位で配ると資料が複製され二重管理になる）。
 
 ```bash
 /plugin marketplace add mrtry-lab/skills
@@ -76,6 +65,7 @@ skill として配れないもの（複数の slash command、転送用 subagent
 
 | plugin | 役割 |
 |---|---|
+| [create](plugins/create/) | Issue / PR / Agent Skill / subagent 定義を作る 4 skill。`/create:issue` `/create:pull-request` `/create:skill` `/create:agent`。skill と agent の生成は共通の `references/model-optimization.md`（Claude / GPT / Gemini の三層モデルと差分表）に沿う |
 | [antigravity](plugins/antigravity/) | Claude Code から Google Antigravity CLI (`agy`) にタスクを委譲する。agent 定義の受け渡し、会話の再開、バックグラウンドジョブの回収に対応 |
 
 ---

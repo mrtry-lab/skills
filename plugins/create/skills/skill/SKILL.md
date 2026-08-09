@@ -1,6 +1,6 @@
 ---
-name: create-skill
-description: "Agent Skill を新規作成する全プロセスを統括する統合ワークフロー。skill-creator プラグイン (Claude 公式) で SKILL.md draft を生成し、skill-judge (softaworks/agent-toolkit) で 2 回の品質ゲート (早期 = Critical Issues 0 件まで致命傷潰し / 最終 = Grade A 108+/120 判定) を挟み込み、その間に skill-creator 本来の挙動評価ループ (with-skill subagent 並列実行 + assertion benchmark + eval-viewer + user review + iterate) を完走させる sandwich 構造。skill-creator 単体だと設計品質を rubric で測れず、skill-judge 単体だと挙動評価できないため、必ず両者を組み合わせる。Use when ユーザーが新しい Agent Skill / SKILL.md を作ろうとしているとき、既存 skill を Grade A まで品質改善したいとき、skill-judge スコアを目標値で管理したいとき、挙動と設計の両軸で再現性ある品質を担保したいとき、後で他人に渡す前提の skill を作るとき。skill 作成依頼が来たら、たとえユーザーが「skill-creator を使って」「skill-judge にかけて」などと個別ツール名を出していなくても、本スキルを起動して sandwich プロセスに乗せる方が品質が安定する。Triggers: スキル作成, skill作成, 新規スキル, スキル開発, create skill, build skill, new skill, スキル品質向上, スキルブラッシュアップ, skill 改善, skill-judge Grade A, スキルジャッジ通すまで, skill 反復改善, skill iteration, SKILL.md 作成."
+name: skill
+description: "Agent Skill を新規作成する全プロセスを統括する統合ワークフロー。skill-creator プラグイン (Claude 公式) で SKILL.md draft を生成し、skill-judge (softaworks/agent-toolkit) で 2 回の品質ゲート (早期 = Critical Issues 0 件まで致命傷潰し / 最終 = Grade A 108+/120 判定) を挟み込み、その間に skill-creator 本来の挙動評価ループ (with-skill subagent 並列実行 + assertion benchmark + eval-viewer + user review + iterate) を完走させる sandwich 構造。skill-creator 単体だと設計品質を rubric で測れず、skill-judge 単体だと挙動評価できないため、必ず両者を組み合わせる。Use when ユーザーが新しい Agent Skill / SKILL.md を作ろうとしているとき、既存 skill を Grade A まで品質改善したいとき、skill-judge スコアを目標値で管理したいとき、挙動と設計の両軸で再現性ある品質を担保したいとき、後で他人に渡す前提の skill を作るとき。skill 作成依頼が来たら、たとえユーザーが「skill-creator を使って」「skill-judge にかけて」などと個別ツール名を出していなくても、本スキルを起動して sandwich プロセスに乗せる方が品質が安定する。draft 生成の前に Step 1.5 で不変層 (意図・成功条件・接地・境界・矛盾の無さ) を棚卸しし、同梱の references/model-optimization.md の三層モデルに沿って、揮発する世代層の処方 (自己検証の要否・subagent の増減・preamble・冗長性の符号) は本文に埋めず差分表へ外出しする。Gemini (agy) や GPT (codex exec) へ移譲する箇所がある skill は Step 6 で移譲先の挙動も別途検証する。Triggers: スキル作成, skill作成, 新規スキル, スキル開発, create skill, build skill, new skill, スキル品質向上, スキルブラッシュアップ, skill 改善, skill-judge Grade A, スキルジャッジ通すまで, skill 反復改善, skill iteration, SKILL.md 作成, モデル別に最適化した skill, Gemini に移譲する skill, codex に移譲する skill."
 ---
 
 # Create Skill (skill-creator × skill-judge sandwich)
@@ -75,6 +75,7 @@ sandwich 構造:
 flowchart TB
   S0["0. Preflight 依存検出"]
   S1["1. 作成方針ヒアリング"]
+  S1H["1.5 不変層の棚卸し<br/>(三層の割り当てを決める)"]
   S2["2. skill-creator: draft 生成<br/>(test 実行は止める)"]
   S3["3. skill-judge: 早期ゲート"]
   S3D{"Critical Issues<br/>0 件?"}
@@ -90,7 +91,7 @@ flowchart TB
   S11["11. 完了レポート"]
   S12["12. 上限到達: ユーザー判断"]
 
-  S0 --> S1 --> S2 --> S3 --> S3D
+  S0 --> S1 --> S1H --> S2 --> S3 --> S3D
   S3D -- "No (early iter ≤ 2)" --> S4 --> S5 --> S3
   S3D -- "Yes / early iter == 2" --> S6 --> S7 --> S7D
   S7D -- "Yes" --> S10 --> S11
@@ -110,7 +111,7 @@ flowchart TB
 skill-creator (Claude プラグイン) と skill-judge (softaworks 製 skill) の両方を確認。
 
 ```bash
-bash skills/create-skill/scripts/check-deps.sh
+bash "${CLAUDE_PLUGIN_ROOT}/skills/skill/scripts/check-deps.sh"
 ```
 
 - skill-judge: スクリプトが file 存在で自動判定
@@ -134,6 +135,7 @@ skill の輪郭を自由記述で固める (AskUserQuestion は使わない、�
 3. トリガー発話例 (description の `Triggers:` に入る)
 4. 既存スキルとの差別化点 (重複起動防止のため description に書く)
 5. 同梱したい資料 (templates / references / scripts のラフ構成)
+6. **実行モデル** — Claude で完結するか、Gemini (`agy`) / GPT (`codex exec`) へ移譲する箇所があるか
 
 整理:
 ```
@@ -141,7 +143,37 @@ skill の輪郭を自由記述で固める (AskUserQuestion は使わない、�
 - 仮 description (案): <Use when ... + Triggers: ...>
 - 主要 use case / 反主要 use case
 - 既存類似 skill とその差別化軸
+- 実行モデルと移譲先
 ```
+
+---
+
+## Step 1.5: 不変層の棚卸し — モデル別の調整より先にやる
+
+**`${CLAUDE_PLUGIN_ROOT}/references/model-optimization.md` を読む。** 三層モデル (不変層 / ベンダー層 / 世代層) とモデル別の差分表がそこにある。
+
+この Step を Step 2 より前に置く理由は、**改善余地の大半がモデル別の書き分けではなく不変層にある**ため。GPT-5 ガイドは既存プロンプトを矛盾と曖昧さの観点で見直しただけで性能が大きく改善した例を報告しており、Anthropic の Opus 5 / Fable 5 ガイドも主要な処方として追加ではなく **削除** を挙げる。ここを飛ばしてモデル別の分岐から書き始めると、効かない差分だけが増える。
+
+Step 1 で固めた輪郭に対して確認する:
+
+- [ ] **意図** — 何をさせたいかが一文で言えるか
+- [ ] **成功条件** — 何をもって成功とするか。検証手段があるか (無いなら Step 6 の benchmark で作る)
+- [ ] **接地の要求** — どのソースに接地すべきか、推測してよい範囲はどこか
+- [ ] **範囲の境界** — やらないこと (`When NOT to Use`) が言えるか
+- [ ] **矛盾の無さ** — 指示どうしが衝突していないか。**最も効く一手**
+- [ ] **強調の棚卸し** — `CRITICAL:` `絶対に` の類を入れる予定がないか
+
+埋まらない項目があれば Step 1 に戻る。ここが埋まっていない状態で draft を作ると、skill-judge の D1/D2/D8 で必ず指摘される。
+
+### 三層の割り当てを決める
+
+| 層 | この skill でどこに書くか |
+| --- | --- |
+| **不変層** (意図・成功条件・接地・境界・矛盾の無さ) | SKILL.md 本文。厚く書く |
+| **ベンダー層** (制御ノブ・器と優先規則・区切り形式・配置規則) | 本文。変化が遅いので書き下してよい |
+| **世代層** (自己検証の要否・subagent の増減・preamble・冗長性の符号) | **本文に埋めない。** `references/` の差分表に出典 URL と確認日つきで置き、本文からは参照だけする |
+
+世代層を本文に埋めると必ず陳腐化する。例えば「確定前に自己検証せよ」は Opus 5 では二重検証になって無駄だが、Fable 5 の長時間実行では推奨される。**同じ一文がモデルによって過剰にも必須にもなる。**
 
 ---
 
@@ -154,6 +186,13 @@ skill-creator に渡す指示の骨子:
 Step 1 の情報をもとに、SKILL.md の draft (frontmatter + 本文 + 必要なら bundled resources の骨組み) まで作成してほしい。
 test cases (evals/evals.json) の作成と with-skill subagent 実行は、こちらの判断で後から進めるので、今回は実施しないでほしい。
 draft 完成後、SKILL.md の絶対パスだけ報告してほしい。
+
+本文を書くときは以下を守ってほしい (Step 1.5 で決めた三層の割り当て):
+- 不変層 (意図・成功条件・接地の要求・範囲の境界) を厚く書く
+- 世代層の処方 (自己検証の要否・subagent の増減・preamble の要否・冗長性の符号) は
+  本文に埋めず、references/ の差分表に出典 URL と確認日つきで置いて本文からは参照だけする
+- `CRITICAL:` `絶対に` のような強調は使わない (字義解釈が強いモデルでは過剰起動を招く)
+- 指示どうしの矛盾を作らない (矛盾の調停に推論トークンが費やされる)
 ```
 
 これは skill-creator の workflow の Step 1-3 (Capture Intent / Interview / Write SKILL.md) までに相当。draft が出来たら次の早期ゲートへ。
@@ -232,6 +271,24 @@ SKILL.md の draft は <絶対パス> に完成済み。skill-judge による早
 これは skill-creator の workflow の Step 4-6 (Test Cases / Run / Improve) に相当。description optimization はまだ実行しない (Step 10 で扱う)。
 
 **注意**: skill-creator の挙動評価ループ自体は本スキルから干渉しない (skill-creator の judgment を尊重)。本スキルが介入するのは「完了報告を受けたら次の Step 7 に進む」だけ。
+
+### 移譲先がある skill の追加検証
+
+Step 1 で Gemini / GPT への移譲があると答えた場合、skill-creator の評価は Claude 上の挙動しか見ていない。移譲部分は別途確認する。
+
+```bash
+agy --print --effort medium "<skill が渡す想定のプロンプト>"
+codex exec --sandbox read-only "<skill が渡す想定のプロンプト>"
+```
+
+確認する項目:
+
+- 移譲先が認証済みで実際に応答するか (`codex` は trusted directory 外だと `--skip-git-repo-check` が要る)
+- **必要な文脈がプロンプト文字列に全部入っているか**。移譲先には会話履歴が無いので、Claude 側で自明だった前提が落ちる
+- 出力形式が呼び出し元でパースできるか (`agy` は `--output-format json` / `--json-schema` が使える)
+- モデル別の書き分けが効いているか。とくに **Gemini は既定が簡潔なので詳しい出力が要るなら明示的に要求する**、**GPT には JSON 形式の出力指定を避ける** (成績が落ちる)
+
+詳細は `${CLAUDE_PLUGIN_ROOT}/references/model-optimization.md` の「移譲時のプロンプトの書き分け」。
 
 ### コスト目安
 

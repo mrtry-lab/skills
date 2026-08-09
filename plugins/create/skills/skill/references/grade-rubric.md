@@ -1,6 +1,6 @@
 # skill-judge Grade Rubric 早見表
 
-skill-judge 本体の評価軸サマリー。`create-skill` の Step 3 (早期ゲート) / Step 7 (最終ゲート) でレポートを解釈する際の参照用。
+skill-judge 本体の評価軸サマリー。`/create:skill` の Step 3 (早期ゲート) / Step 7 (最終ゲート) でレポートを解釈する際の参照用。
 
 出典: `softaworks/agent-toolkit/skills/skill-judge/SKILL.md` (canonical)
 
@@ -23,11 +23,11 @@ skill-judge 本体の評価軸サマリー。`create-skill` の Step 3 (早期�
 | **D** | 72-83 | 60-69% | Below Average — significant issues |
 | **F** | <72 | <60% | Poor — needs fundamental redesign |
 
-`create-skill` の目標は **Grade A (108+/120)**。
+`/create:skill` の目標は **Grade A (108+/120)**。
 
 ## 8 次元 (合計 120 点)
 
-| Dim | 名前 | 点数 | 何を見るか | 本文改変を要求するか (create-skill Step 9 の分岐に直結) |
+| Dim | 名前 | 点数 | 何を見るか | 本文改変を要求するか (`/create:skill` Step 9 の分岐に直結) |
 |---|---|---|---|---|
 | **D1** | Knowledge Delta | **20** | LLM が知らない情報を実際に持ち込めているか (THE CORE) | **要求 (本文)** |
 | **D2** | Mindset + Appropriate Procedures | 15 | 規範的な思考/手順を埋め込めているか (e.g. Redlining workflow) | **要求 (本文)** |
@@ -106,7 +106,7 @@ skill-judge の Step 5 (Generate Report) で出力されるフォーマット:
 [80% 未満の dimension のみ詳細]
 ```
 
-`create-skill` の Step 3 では **Critical Issues + Top 3 Improvements + 80% 未満の Dimension** を抽出し、Step 5 (取捨選択) に渡す。
+`/create:skill` の Step 3 では **Critical Issues + Top 3 Improvements + 80% 未満の Dimension** を抽出し、Step 5 (取捨選択) に渡す。
 
 ## 共通 failure pattern (skill-judge が指摘するもの)
 

@@ -111,7 +111,7 @@ docs/
 └── vision/               # プロダクトビジョン (利用者リポジトリでは README.md + 任意の参考資料)
 
 shared/
-└── references/           # 全 skill が参照する設定テンプレ (JSON)
+└── references/           # 利用者リポジトリへ配置する設定テンプレ (JSON、raw URL から curl で取得)
     ├── github-projects.json.template
     └── team-context.json.template
 
@@ -126,6 +126,14 @@ plugins/<plugin-name>/
 ├── scripts/              # 実行スクリプト + tests/
 └── README.md
 ```
+
+### 複数 skill が資料を共有するときは plugin にする
+
+`skills/<name>/` は `gh skill install` の配布単位なので、**その外にあるファイルは配布されない**。複数の skill が同じ資料を起動のたびに読むなら、`shared/` に置いて参照させることはできない (毎回 `curl` させるとネットワーク必須になりオフラインで壊れ、各 skill に複製すると必ずズレる)。
+
+この場合は `plugins/<name>/` にまとめ、資料を plugin 直下の `references/` に 1 箇所だけ置いて `${CLAUDE_PLUGIN_ROOT}/references/<file>` で参照する。`create` プラグインが実例で、`skill` と `agent` が `references/model-optimization.md` を共有している。
+
+`shared/references/` に残すのは、**利用者リポジトリへ一度配置して終わるテンプレ** (`*.json.template`) だけにする。こちらは skill が実行時に raw URL から `curl` で取得する。
 
 `docs/agile-workflow/concepts/` は **agile 運用そのものの概念** だけを置く。Claude Code 固有の指示 (AskUserQuestion の使い方等) はこのディレクトリには入れない (本ファイル CLAUDE.md か skills/<name>/SKILL.md に書く)。
 

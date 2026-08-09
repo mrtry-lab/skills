@@ -22,7 +22,7 @@ Gemini は旧世代と作法が違う。既定で簡潔に答え、凝ったプ�
 
 ## When NOT to Use
 
-- Claude 向けのプロンプトや skill を書くとき (抑制ブロックの前提が違う。Claude Code の skill 作成は `/create-skill`)
+- Claude 向けのプロンプトや skill を書くとき (抑制ブロックの前提が違う。Claude Code の skill 作成は `/create:skill`)
 - 既に完成したプロンプトを実行したいだけのとき (`/antigravity:task`)
 
 ## Workflow
@@ -172,13 +172,13 @@ Gemini API 直なら `--effort` は存在しないので、`thinking_level` を�
 
 このコマンドは定義を配置したあと `agy agents` で解決を確認し、読み込まれていなければ注記を出す。注記が出たら、フォルダを Antigravity で信頼させるか `--agent-scope global` を使う。
 
-### 生成物が SKILL.md 形式なら `/create-skill` にかける
+### 生成物が SKILL.md 形式なら `/create:skill` にかける
 
-Antigravity の skill (`skills/<name>/SKILL.md`) や agent 定義を作った場合、`/create-skill` でレビューする。ユーザーが個別ツール名を出していなくても案内する。
+Antigravity の skill (`skills/<name>/SKILL.md`) や agent 定義を作った場合、`/create:skill` でレビューする。ユーザーが個別ツール名を出していなくても案内する。
 
-Antigravity の skill と Claude Code の Agent Skill は、`name` と `description` の frontmatter を持つ SKILL.md という点で形式が共通しており、`/create-skill` の rubric（構造、description の発火精度、progressive disclosure、冗長性）はそのまま通用する。
+Antigravity の skill と Claude Code の Agent Skill は、`name` と `description` の frontmatter を持つ SKILL.md という点で形式が共通しており、`/create:skill` の rubric（構造、description の発火精度、progressive disclosure、冗長性）はそのまま通用する。
 
-ただし harness 固有の指摘は読み替える。`/create-skill` は Claude Code のツール（`AskUserQuestion` や `TaskCreate`）の活用を評価軸に含むが、Antigravity 側の生成物にこれらは存在しない。該当する指摘は「Antigravity の対応機能に読み替えるか、対象外として落とす」と判断し、その判断をユーザーに伝える。
+ただし harness 固有の指摘は読み替える。`/create:skill` は Claude Code のツール（`AskUserQuestion` や `TaskCreate`）の活用を評価軸に含むが、Antigravity 側の生成物にこれらは存在しない。該当する指摘は「Antigravity の対応機能に読み替えるか、対象外として落とす」と判断し、その判断をユーザーに伝える。
 
 ## 決定境界
 

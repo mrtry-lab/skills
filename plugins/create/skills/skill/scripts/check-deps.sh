@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# create-skill 依存検出スクリプト
+# /create:skill 依存検出スクリプト
 #
 # 使い方:
 #   bash scripts/check-deps.sh                   # 両方検出
@@ -65,7 +65,7 @@ fi
 
 if [ "$missing" -gt 0 ]; then
   echo "" >&2
-  echo "不足: ${missing} 件。create-skill の Step 0 で対応してから Step 1 に進んでください。" >&2
+  echo "不足: ${missing} 件。/create:skill の Step 0 で対応してから Step 1 に進んでください。" >&2
   exit 1
 fi
 
