@@ -12,3 +12,6 @@ static-review-*.md
 
 # Local Claude Code state (skills installed via gh skill install, fetched docs/scripts)
 .claude/
+
+# skill-creator の挙動評価ワークスペース（生成物・再現可能）
+deep-interrogation-workspace/
