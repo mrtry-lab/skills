@@ -1,12 +1,12 @@
 ---
 name: skill
-description: "Agent Skill を新規作成する全プロセスを統括する統合ワークフロー。skill-creator プラグイン (Claude 公式) で SKILL.md draft を生成し、skill-judge (softaworks/agent-toolkit) で 2 回の品質ゲート (早期 = Critical Issues 0 件まで致命傷潰し / 最終 = Grade A 108+/120 判定) を挟み込み、その間に skill-creator 本来の挙動評価ループ (with-skill subagent 並列実行 + assertion benchmark + eval-viewer + user review + iterate) を完走させる sandwich 構造。skill-creator 単体だと設計品質を rubric で測れず、skill-judge 単体だと挙動評価できないため、必ず両者を組み合わせる。Use when ユーザーが新しい Agent Skill / SKILL.md を作ろうとしているとき、既存 skill を Grade A まで品質改善したいとき、skill-judge スコアを目標値で管理したいとき、挙動と設計の両軸で再現性ある品質を担保したいとき、後で他人に渡す前提の skill を作るとき。skill 作成依頼が来たら、たとえユーザーが「skill-creator を使って」「skill-judge にかけて」などと個別ツール名を出していなくても、本スキルを起動して sandwich プロセスに乗せる方が品質が安定する。モデル別に書き分ける箇所がある skill や、Gemini (agy) / GPT (codex exec) へ移譲する箇所がある skill にも対応する。Triggers: スキル作成, skill作成, 新規スキル, スキル開発, create skill, build skill, new skill, スキル品質向上, スキルブラッシュアップ, skill 改善, skill-judge Grade A, スキルジャッジ通すまで, skill 反復改善, skill iteration, SKILL.md 作成, モデル別に最適化した skill, Gemini に移譲する skill, codex に移譲する skill."
+description: "Agent Skill を新規作成する全プロセスを統括する統合ワークフロー。skill-creator プラグイン (Claude 公式) で SKILL.md draft を生成し、skill-judge (softaworks/agent-toolkit) で **Grade A (108+/120) が出るまで**評価と修正を繰り返してから、skill-creator 本来の実行テスト (with-skill subagent 並列実行 + assertion benchmark + eval-viewer + user review) を回す。実行結果を見て本文を直したら judge へ戻り、A を通し直してから完了する。skill-creator 単体だと設計品質を rubric で測れず、skill-judge 単体だと挙動を確認できないため、必ず両者を組み合わせる。Use when ユーザーが新しい Agent Skill / SKILL.md を作ろうとしているとき、既存 skill を Grade A まで品質改善したいとき、skill-judge スコアを目標値で管理したいとき、挙動と設計の両軸で再現性ある品質を担保したいとき、後で他人に渡す前提の skill を作るとき。skill 作成依頼が来たら、たとえユーザーが「skill-creator を使って」「skill-judge にかけて」などと個別ツール名を出していなくても、本スキルを起動して Grade A まで通すほうが品質が安定する。ただし雑に draft だけ欲しい / 既存 skill の小修正だけ、という依頼には使わない。モデル別に書き分ける箇所がある skill や、Gemini (agy) / GPT (codex exec) へ移譲する箇所がある skill にも対応する。Triggers: スキル作成, skill作成, 新規スキル, スキル開発, create skill, build skill, new skill, スキル品質向上, スキルブラッシュアップ, skill 改善, skill-judge Grade A, スキル評価, skill 反復改善, SKILL.md 作成, モデル別に最適化した skill, Gemini に移譲する skill, codex に移譲する skill."
 ---
 
 # Create Skill (skill-creator × skill-judge sandwich)
 
 > 🗣️ **ユーザーへの質問**: 有限選択は `AskUserQuestion` (2-4 個、推奨は先頭に `(Recommended)`)。skill のミッション / description 本文など、自由記述で書いてもらう箇所はテキスト対話。
-> 📋 **進捗管理**: ループ回数が動的なので、各 Step を `TaskCreate` で起こし、「早期ゲート iter #N」「挙動評価 iter #N」「最終ゲート iter #N」を別タスクで管理する。中断時の再開ポイントが見える。
+> 📋 **進捗管理**: ループ回数が動的なので、各 Step を `TaskCreate` で起こし、「judge iter #N」「実行テスト iter #N」を別タスクで管理する。中断時の再開ポイントが見える。
 > 📐 **不可逆操作の承認**: 初版 SKILL.md 生成前 / 章構成変更を伴う修正前は `ExitPlanMode` で計画提示。description だけ変えるような軽微な修正は Edit で直接反映してよい。
 
 ## 設計思想 (なぜ sandwich なのか)
@@ -22,28 +22,30 @@ sandwich 構造:
 ```
 [skill-creator: draft]
        ↓
-[skill-judge: 早期ゲート]  ← Critical Issues が消えるまで (致命傷潰し、Grade 未満でも OK)
-       ↓
-[skill-creator: 挙動評価ループ]  ← test prompts + benchmark + viewer + user review + iterate
-       ↓
-[skill-judge: 最終ゲート]  ← Grade A まで反復
-       ↓
+[skill-judge ゲート] ←──────────┐  ← Grade A (108+/120) が出るまで評価と修正を繰り返す
+       ↓ A 到達                 │
+[skill-creator: 実行テスト]      │  ← test prompts + benchmark + viewer + user review
+       ↓                        │
+[実行結果を見て修正]  ───────────┘  ← 修正したら judge へ戻る
+       ↓ 修正なし
 [skill-creator: description optimization (任意)]
 ```
 
-これで skill-judge の本文改変要求 (D1/D2/D5/D6/D8 など、本文を書き換えろという指摘) を **早期ゲートで先に潰す** ことで、skill-creator の挙動評価結果を覆す手戻りを最小化する。
+**judge ゲートは実行テストより前に置き、Grade A に到達してからでないと実行テストへ進まない。** 理由は、skill-judge の指摘の多くが本文・章構成・scripts/references の書き換えを要求するためである。設計が固まる前に 1.5〜5 時間の実行テストを回すと、そのあとの本文改変で benchmark の前提が崩れて全部やり直しになる。
+
+**実行結果を見て本文を直したら、judge ゲートへ戻る。** 直した版は評価を受けていないので、そのまま完了させない。
 
 ## 想定される失敗パターン (実体験ベース)
 
 このワークフローを作る過程で実際に踏んだ / 想定された失敗:
 
-1. **「skill-judge は description だけ見ている」と決めつけて後回し** — 実際は 120 点中 D4 (description) は 15 点しかなく、87.5% は本文 / 章構成 / scripts / references の書き換えを要求する。これに気付かず skill-creator の挙動評価を完走させると、skill-judge から「D5: scripts/ にこれを切り出せ」「D6: ここは AskUserQuestion ではなく自由記述」などの指摘が出て、benchmark.json の前提が崩れて再評価必須になる。**早期ゲートを置く根拠そのもの**
+1. **「skill-judge は description だけ見ている」と決めつけて後回し** — 実際は D4 (description) の配点は 15/120 で、**残り 105/120 は本文 / 章構成 / scripts / references を見る次元** に割り振られている。これに気付かず skill-creator の挙動評価を完走させると、skill-judge から「D5: scripts/ にこれを切り出せ」「D6: ここは AskUserQuestion ではなく自由記述」などの指摘が出て、benchmark.json の前提が崩れて再評価必須になる。**早期ゲートを置く根拠そのもの**
 
 2. **skill-creator を「draft 用」と「挙動評価用」で 2 回呼ぶ必要に気付かない** — skill-creator の SKILL.md は一気通貫で test cases まで実行する設計なので、Step 2 で「draft だけほしい、test 実行は止めて」と明示しないと、まだ judge を通していない初版に対して挙動評価が始まってしまう
 
 3. **Step 9 で本文改変を反映したのに Step 6 を巻き戻さず Step 7 直行** — 本文や同梱ファイルが変わると skill-creator が観測した挙動の前提が崩れる。Grade A が出ても「動くかわからない skill」が完成する
 
-4. **skill-judge を 1 回しか通さず安心する** — 早期ゲートだけで Step 6 に進むと、挙動評価ループでの本文改変 (user feedback による improve) が judge 設計レビューを経ていない状態で固まる。最終ゲートが必須
+4. **skill-judge を 1 回しか通さず安心する** — 実行テストで本文が書き換わると、その版は judge を経ていない状態で固まる。**実行テストのあとに本文を直したら judge へ戻る**
 
 ## skill-creator と skill-judge の判定が矛盾したらどうするか
 
@@ -77,32 +79,27 @@ flowchart TB
   S1["1. 作成方針ヒアリング"]
   S1H["1.5 不変層の棚卸し<br/>(三層の割り当てを決める)"]
   S2["2. skill-creator: draft 生成<br/>(test 実行は止める)"]
-  S3["3. skill-judge: 早期ゲート"]
-  S3D{"Critical Issues<br/>0 件?"}
-  S4["4. 早期指摘の取捨選択"]
-  S5["5. 早期修正反映"]
-  S6["6. skill-creator: 挙動評価ループ<br/>(test prompts + benchmark + viewer + iter)"]
-  S7["7. skill-judge: 最終ゲート"]
-  S7D{"Grade A?"}
-  S8["8. 最終指摘の取捨選択"]
-  S9["9. 修正反映"]
-  S9D{"本文改変?"}
-  S10["10. (任意) description<br/>optimization"]
-  S11["11. 完了レポート"]
-  S12["12. 上限到達: ユーザー判断"]
+  S3["3. skill-judge ゲート"]
+  S3D{"Grade A?"}
+  S4["4. 指摘の取捨選択"]
+  S5["5. 修正反映"]
+  S6["6. skill-creator: 実行テスト<br/>(test prompts + benchmark + viewer)"]
+  S7{"7. 実行結果に<br/>直すところがあるか"}
+  S8["8. 修正反映"]
+  S9["9. (任意) description<br/>optimization"]
+  S10["10. 完了レポート"]
+  S11["11. Grade A 未達を知らせる"]
 
   S0 --> S1 --> S1H --> S2 --> S3 --> S3D
-  S3D -- "No / early iter < 2" --> S4 --> S5 --> S3
-  S3D -- "Yes / early iter == 2" --> S6 --> S7 --> S7D
-  S7D -- "Yes" --> S10 --> S11
-  S7D -- "No / iter < 2" --> S8 --> S9 --> S9D
-  S7D -- "No / iter == 2" --> S12
-  S9D -- "あり (D1/D2/D5/D6/D8)" --> S6
-  S9D -- "なし (D4 のみ等)" --> S7
-  S12 -- "もう1巡 (削る方向にだけ)" --> S8
-  S12 -- "妥協終了" --> S10
-  S12 -- "別アプローチ" --> S1
-  S12 -- "中断" --> S11
+  S3D -- "No / iter < 5" --> S4 --> S5 --> S3
+  S3D -- "No / iter == 5" --> S11
+  S3D -- "Yes (108+/120)" --> S6 --> S7
+  S7 -- "ある" --> S8 --> S3
+  S7 -- "ない" --> S9 --> S10
+  S11 -- "もう1巡 (承認つき)" --> S4
+  S11 -- "妥協終了" --> S9
+  S11 -- "別アプローチ" --> S1
+  S11 -- "中断" --> S10
 ```
 
 ---
@@ -119,8 +116,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/skill/scripts/check-deps.sh"
 - skill-creator: シェルから検出不可なので、Skill tool 一覧 (system reminder) で `skill-creator:skill-creator` を目視確認 → OK なら `--no-creator` を渡して再実行
 
 不足時は `AskUserQuestion` で「自動 install / 手元で install / 中断」を選ばせる。詳細手順:
-- `references/install-skill-creator.md`
-- `references/install-skill-judge.md`
+- `${CLAUDE_PLUGIN_ROOT}/skills/skill/references/install-skill-creator.md`
+- `${CLAUDE_PLUGIN_ROOT}/skills/skill/references/install-skill-judge.md`
 
 「自分で対応した、続行」が選ばれたら `check-deps.sh` を **必ず再実行** して検証。検出失敗のまま黙って先に進まない。
 
@@ -196,38 +193,48 @@ draft 完成後、SKILL.md の絶対パスだけ報告してほしい。
 - 指示どうしの矛盾を作らない (矛盾の調停に推論トークンが費やされる)
 ```
 
-これは skill-creator の workflow の Step 1-3 (Capture Intent / Interview / Write SKILL.md) までに相当。draft が出来たら次の早期ゲートへ。
+これは skill-creator の workflow の Step 1-3 (Capture Intent / Interview / Write SKILL.md) までに相当。draft が出来たら Step 3 の judge ゲートへ。
 
 **承認ゲート**: 新規ファイル作成なので、skill-creator が `ExitPlanMode` で計画提示してきたらユーザー承認を取る。
 
 ---
 
-## Step 3: skill-judge — 早期ゲート
+## Step 3: skill-judge ゲート — Grade A まで回す
 
-`Skill` ツールで `skill-judge` を呼び、Step 2 の draft を評価。
+`Skill` ツールで `skill-judge` を呼び、現在の SKILL.md を評価する。
 
-このゲートの **目的は Grade A ではなく、Critical Issues を 0 にすること**。理由は、skill-judge の指摘の 87.5% (D4 除く全 dimension) が本文・章構成・scripts/references の書き換えを要求するため、これを後回しにすると skill-creator の挙動評価結果を覆してしまうから。
+**目標は Grade A (108+/120)。届くまで Step 4 → 5 → 3 を繰り返す。** ここを通らないと Step 6 の実行テストへ進まない。設計が固まる前に 1.5〜5 時間の実行テストを回すと、そのあとの本文改変で benchmark の前提が崩れるからである。
 
 抽出する項目:
-- `Critical Issues` (must-fix リスト) — **このゲートでの主役**
-- `Top 3 Improvements` — 参考、必須ではない
-- 各 Dimension の点数 — D1/D2/D5/D6/D8 が極端に低い (40% 未満) なら警告
 
-詳細 rubric は `references/grade-rubric.md` 参照。
+- Total Score (X/120) と Grade
+- Dimension scores (D1-D8)
+- Critical Issues
+- Top 3 Improvements
+- Detailed Analysis (80% 未満の dim)
 
-### 出口条件
-- Critical Issues が 0 件 → Step 6 へ進む
-- 残っている → Step 4 へ (ただし早期ゲートは最大 2 iteration まで、それで潰せなければ Step 6 に進んでユーザーに通知)
+詳細 rubric は `${CLAUDE_PLUGIN_ROOT}/skills/skill/references/grade-rubric.md`。
+
+**採点は生成した本人以外にやらせる。** 自分で書いたものを自分で採点すると甘くなる。`skill-judge` を別 context の subagent に読ませるか、別ベンダーのモデル (`codex exec` / `agy`) にかける。**2 系統以上でかけると、片方が見落とした欠陥がもう片方から出る** (実測: 判定者ごとに挙げる箇所が違った)。
+
+### 判定
+
+| 条件 | 次 |
+|---|---|
+| Grade A (108+/120) | **Step 6 (実行テスト) へ** |
+| Grade < A かつ iter < 5 | Step 4 |
+| Grade < A かつ iter == 5 | **Step 11 (ユーザーに知らせる)** |
+
+**5 巡で Grade A に届かなければ、黙って先へ進まない。** Step 11 でユーザーに伝えて判断を仰ぐ。
 
 ---
 
-## Step 4: 早期指摘の取捨選択
+## Step 4: 指摘の取捨選択
 
-`AskUserQuestion` (`multiSelect: true`) で Critical Issues を提示し、どれを反映するか選ばせる。
+`AskUserQuestion` (`multiSelect: true`) で **Critical Issues + Top 3 Improvements** を提示し、どれを反映するか選ばせる。
 
-選択肢の組み立て方:
-- Critical Issues を 1 件 = 1 選択肢として最大 4 件
-- 5 件以上なら、本文改変が大きいもの順に上位 4 件を提示 (残りは「次 iteration の候補」としてテキストで列挙)
+- 1 件 = 1 選択肢として最大 4 件。5 件以上なら影響の大きいもの順に上位 4 件を出し、残りはテキストで列挙
+- `(Recommended)` を最も score 押し上げ効果が高いものに付ける
 - 常に「全部スキップ (手動で対応する)」を選択肢に含める
 
 選択結果を構造化:
@@ -237,27 +244,42 @@ draft 完成後、SKILL.md の絶対パスだけ報告してほしい。
 - 影響範囲: <SKILL.md のセクション / 同梱ファイル>
 ```
 
+### 2 巡目以降の応答規律
+
+1 巡目は構造的な指摘を遠慮なく潰してよい。**2 巡目からは応答を変える。**
+
+- **成果物を誤りにする指摘を優先する。** 「改善の余地がある」型は後回し
+- 直し方は **まず削除か言い換えを試す**。新しい節を足すのは最後の手段
+- 直さないと決めたものは「既知の限界」として 1 行書いて閉じる
+- **通しで 3 割以上長くなっていたら** (暫定の閾値。未測定)**、足すのではなく削る方向に使う**
+
+実測では、指摘に応えるたびに本文が伸び、伸びた分だけ D1 (密度) / D5 (常駐サイズ) / D7 (分量規律) が下がった。さらに、足した記述が既存の記述と衝突して新しい欠陥を生んだ。**回数を許すぶん、応答を規律で締める。** 根拠は `${CLAUDE_PLUGIN_ROOT}/skills/skill/references/iteration-evidence.md`。
+
 ---
 
-## Step 5: 早期修正反映
+## Step 5: 修正反映
 
-選ばれた指摘を 1 件 = 1 Edit で反映する (一括置換禁止、副作用混入を防ぐため)。
+選ばれた指摘を **1 件 = 1 Edit** で反映する (一括置換禁止、副作用混入を防ぐため)。
 
 判断:
 - 軽微な書き換え (節の追加 / 表現修正) → そのまま Edit
 - 章構成変更 / 新規同梱ファイル追加 → `ExitPlanMode` で計画提示 → 承認 → Edit
 
-反映後、早期ゲート iteration をインクリメントして Step 3 へ戻る。
+**反映したら iter を +1 して Step 3 へ戻る。** 直した版は採点を受けていないので、そのまま先へ進まない。
+
+**修正が本文全体に伝播しているかを確認する。** 1 箇所だけ直して他を放置すると、次の巡で「伝播していない」と指摘される (実測で 2 度起きた)。数値・節名・上限を変えたら、その語で grep して全箇所を洗う。
 
 ---
 
-## Step 6: skill-creator — 挙動評価ループ
+## Step 6: skill-creator — 実行テスト
+
+**Grade A に到達してから入る。**
 
 `Skill` ツールで `skill-creator:skill-creator` を **再度** 呼ぶ。今度は test 実行 + iteration を回してもらう。
 
 skill-creator に渡す指示の骨子:
 ```
-SKILL.md の draft は <絶対パス> に完成済み。skill-judge による早期設計レビューも反映済み。
+SKILL.md は <絶対パス> に完成済み。skill-judge で Grade A まで設計レビューを通してある。
 ここから skill-creator 本来の挙動評価ループを回してほしい。具体的には:
   - evals/evals.json (2-3 個の realistic prompt) を作成
   - with-skill / baseline 両方の subagent を並列実行
@@ -269,139 +291,78 @@ SKILL.md の draft は <絶対パス> に完成済み。skill-judge による早
 完了したら最終 SKILL.md のパスと workspace の場所を報告してほしい。
 ```
 
-これは skill-creator の workflow の Step 4-6 (Test Cases / Run / Improve) に相当。description optimization はまだ実行しない (Step 10 で扱う)。
+description optimization はまだ実行しない (Step 9 で扱う)。
 
-**注意**: skill-creator の挙動評価ループ自体は本スキルから干渉しない (skill-creator の judgment を尊重)。本スキルが介入するのは「完了報告を受けたら次の Step 7 に進む」だけ。
+**注意**: skill-creator の挙動評価ループ自体は本スキルから干渉しない (skill-creator の judgment を尊重)。
 
 ### 移譲先がある skill の追加検証
 
 Step 1 で Gemini / GPT への移譲があると答えた場合、skill-creator の評価は Claude 上の挙動しか見ていない。移譲部分は別途確認する。
 
 ```bash
-agy --print --effort medium "<skill が渡す想定のプロンプト>"
-codex exec --sandbox read-only "<skill が渡す想定のプロンプト>"
+agy --model=<model-id> --print "<skill が渡す想定のプロンプト>"
+codex exec --sandbox read-only -m <model-id> -c model_reasoning_effort=high "<プロンプト>"
 ```
 
 確認する項目:
 
 - 移譲先が認証済みで実際に応答するか (`codex` は trusted directory 外だと `--skip-git-repo-check` が要る)
 - **必要な文脈がプロンプト文字列に全部入っているか**。移譲先には会話履歴が無いので、Claude 側で自明だった前提が落ちる
-- 出力形式が呼び出し元でパースできるか (`agy` は `--output-format json` / `--json-schema` が使える)
-- モデル別の書き分けが効いているか。とくに **Gemini は既定が簡潔なので詳しい出力が要るなら明示的に要求する**、**GPT には JSON 形式の出力指定を避ける** (成績が落ちる)
+- 出力形式が呼び出し元でパースできるか
+- **実行条件をログで確認する。** 応答が返ったことは、モデル指定や effort が効いた証拠にならない
 
 詳細は `${CLAUDE_PLUGIN_ROOT}/references/model-optimization.md` の「移譲時のプロンプトの書き分け」。
 
 ### コスト目安
 
-skill-creator の挙動評価ループは時間がかかる。事前にユーザーに伝えてから着手すること:
+skill-creator の実行テストは時間がかかる。事前にユーザーに伝えてから着手すること (以下すべて **暫定**。1 回の実施から起こした概算)。
 
 | 内訳 | 目安 |
 |---|---|
 | evals/evals.json 作成 | 5-10 分 |
-| with-skill + baseline subagent 並列実行 (3 prompts × 2) | 5-15 分 (tokens / complexity に依存) |
+| with-skill + baseline subagent 並列実行 (3 prompts × 2) | 5-15 分 |
 | assertion ドラフト + grader | 5-10 分 |
-| viewer 起動 + user review | **ユーザー時間 10-30 分** (test cases を読む時間) |
+| viewer 起動 + user review | **ユーザー時間 10-30 分** |
 | improve + 次 iteration | 5-15 分 |
 | **1 iteration 計** | **30-60 分** |
 | **典型完走 (3-5 iter)** | **1.5-5 時間** |
 
-Step 9 で「本文改変あり → Step 6 巻き戻し」が必要になると、これがもう一度走る。**だから Step 3 の早期ゲートで Critical Issues を 0 にしてから Step 6 に入るのが重要**。
-
 ---
 
-## Step 7: skill-judge — 最終ゲート
+## Step 7: 実行結果を見て、直すところがあるか判断する
 
-`Skill` ツールで `skill-judge` を呼び、skill-creator が完了報告した SKILL.md を評価。
+skill-creator の完了報告と、benchmark / viewer / user feedback を読む。
 
-抽出項目:
-- Total Score (X/120)
-- Grade (A-F)
-- Dimension scores
-- Critical Issues
-- Top 3 Improvements
-- Detailed Analysis (80% 未満の dim)
+判断:
 
-### 判定 (Step 7-D)
-
-| 条件 | 次 |
+| 観測 | 次 |
 |---|---|
-| Grade A (108+/120) | Step 10 (description optimization) へ |
-| Grade < A かつ 最終ゲート iter < 2 | Step 8 |
-| Grade < A かつ iter == 2 | Step 12 (ユーザー判断) |
+| user feedback に具体的な不満がある | **Step 8 (修正)** |
+| assertion が落ちている / with-skill が baseline を下回る | **Step 8 (修正)** |
+| skill-creator の improve で本文が書き換わった | **Step 8 (記録して Step 3 へ)** — 書き換わった版は採点を受けていない |
+| すべて問題なし、本文も変わっていない | Step 9 へ |
 
-### 上限が 2 巡である理由 (実測)
+**skill-creator の improve ループが本文を書き換えた場合も Step 3 に戻る。** 「skill-creator が直したから大丈夫」とは扱わない。設計品質を見ているのは judge だけである。
 
-deep-interrogation を作った際、最終ゲートを 4 巡回した結果がこれである。
+### 実行結果の読み方
 
-| 巡 | codex (Luna) | Claude subagent | 見つかったものの性質 |
-|---|---|---|---|
-| 1 → 2 | 104 → **110** | 105 → 105 | 章構成・ゲート設計・スクリプト不在。**構造的** |
-| 2 → 3 | 110 → 104 | 105 → 103 | 継ぎ目の不整合 |
-| 3 → 4 | 104 → 103 | 103 → 102 | 引用符の打ち方で挙動が変わる水準 |
-
-**直しているのに点が下がる。** 機構は 2 つある。第一に、指摘に応えるたびに本文が伸びる (165 → 346 行、2.1 倍)。D1 は密度、D5 は常駐サイズ、D7 は分量規律を見るので、**指摘を潰すと別の次元が下がる**。第二に、**足した記述が既存の記述と衝突して新しい欠陥を生む**。4 巡目に見つかった「採点者への指示が矛盾している」は、3 巡目の修正が作った欠陥だった。
-
-判定者どうしの差 (102〜110) が巡ごとの変化幅と同じなので、3 巡目以降の数字は雑音に埋もれる。
-
-**この上限は skill-judge のような「規則の文書」を採点する場合の話である。** 対象が主張のツリーなら話が違う (直し方が枝の作り直しなので本文が伸びず、巡ごとに違う階層の欠陥が出る)。上限を他の作業へ持ち出さない。
+- **pass rate の差が標準偏差の内側なら、優位とは言わない。** n=3 程度では差は雑音に埋もれる
+- **assertion が記号の有無しか見ていないなら、通っても意味がない。** 「見出しがある」「マークが付いている」型の assertion は、中身が空でも通る
+- **時間とトークンも見る。** 効果が同じなら安いほうがよい
 
 ---
 
-## Step 8: 最終指摘の取捨選択
+## Step 8: 実行結果にもとづく修正
 
-Step 4 と同じ要領で `AskUserQuestion` (`multiSelect`)。ただし今回は **Critical Issues + Top 3 Improvements** の両方を候補に入れる (Grade A まで詰める段階なので)。
+Step 5 と同じ要領で **1 件 = 1 Edit**。反映したら **Step 3 (judge ゲート) へ戻る**。
 
-最大 4 件まで、`(Recommended)` を最も score 押し上げ効果が高いものに付ける。
+戻る理由は Step 5 と同じで、**直した版が採点を受けていないから**である。ここで judge を飛ばして完了させると、「実行は確認したが設計は未評価」の skill が出来上がる。
 
-### 修正ラウンドの規律
-
-上限 2 のもとでは、**この Step は既定で 1 回しか通らない** (judge 1 回目 → Step 8 → judge 2 回目 → Grade A なら Step 10、そうでなければ Step 12)。だからここは構造的な指摘を遠慮なく潰す場である。
-
-**規律が要るのは、Step 12 で `+1` を承認されたときの追加ラウンドである。** そこでは応答を変える。
-
-- **成果物を誤りにする指摘だけ直す。** 「改善の余地がある」型の指摘は直さない
-- 直し方は **まず削除か言い換えを試す**。新しい節を足すのは最後の手段
-- 直さないと決めたものは「既知の限界」として 1 行書いて閉じる
-- **通しで 3 割以上長くなっていたら**(暫定の閾値。未測定)**、その 1 巡は足すのではなく削ることに使う**
-
-止める基準は **「誤りが残っているか」であって「指摘が尽きたか」ではない**。敵対的に読めば何かは必ず見つかるので、後者では終わらない。
-
-なお本文では「巡」と `iter` を同義で使う。`iter` は skill-judge を 1 回走らせて修正を 1 回反映するまでを 1 とする。
+**この往復は収束する。** Step 3 で A が出て、Step 6 で直すところが無ければ終わりである。何度回っても収束しないなら、それは個別の指摘ではなく方針の問題なので Step 1 に戻る。
 
 ---
 
-## Step 9: 修正反映 — 本文改変判定が重要
-
-選ばれた指摘を 1 件ずつ Edit。**反映後の遷移先は、本文改変が含まれるかで分岐する**:
-
-| 指摘の種類 | 影響 dim | 反映後の遷移先 |
-|---|---|---|
-| frontmatter description のみ書き換え | D4 | Step 7 (judge 再評価のみ) |
-| 章構成 / 本文の追記・書き換え | D1/D2/D3/D5/D6/D7/D8 | **Step 6 (skill-creator 挙動評価ループ巻き戻し)** |
-| scripts/references の追加・改変 | D5 | **Step 6 (巻き戻し)** |
-
-判定ロジック:
-- 指摘 1 件でも本文改変系が含まれる → Step 6 に戻る
-- すべて description だけの書き換え → Step 7 に直行
-
-**理由**: 本文や同梱ファイルが変わると skill-creator の挙動評価の前提が崩れる。新しい benchmark.json を取らないと挙動を保証できない。
-
-`AskUserQuestion` で「巻き戻す? それともユーザー判断で skip?」を必ず確認する (skill-creator の再実行はコストが高いため)。
-
-### 巻き戻し前のチェックリスト
-
-Step 6 への巻き戻しは 30-60 分/iter × 数 iter のコストがかかる。実行前に以下を確認:
-
-- [ ] **本当に本文改変が必要か?** description だけの書き換えで指摘の意図を満たせないか再検討する (例: 「本文に NEVER 節追加」より「description に NOT to use を盛る」で済まないか)
-- [ ] **修正が test prompts の出力を変えるか?** 変えないなら巻き戻し不要 (例: typo 修正、章タイトル変更のみ)
-- [ ] **修正が同梱 scripts の挙動を変えるか?** 変えないなら巻き戻し不要 (例: scripts のコメント追記)
-- [ ] **既存の evals/evals.json で本当に検証できる範囲か?** 変更が大きすぎて test cases そのものを増やす必要があるなら、Step 6 ではなく Step 1 まで戻して方針再検討
-
-これらをチェックして「巻き戻し不要 / Step 7 直行で OK」と判断したら、その判断理由をユーザーに提示してから進む。
-
----
-
-## Step 10: (任意) description optimization
+## Step 9: (任意) description optimization
 
 Grade A 到達後、`skill-creator:skill-creator` の **description optimization パス** を呼び出す選択肢を `AskUserQuestion` で提示。
 
@@ -418,15 +379,14 @@ best_description を SKILL.md に反映してほしい。
 
 ---
 
-## Step 11: 完了レポート
+## Step 10: 完了レポート
 
 ```markdown
 # Skill 作成完了: <skill 名>
 
 - 最終 Grade: A (X/120, Y%)
-- 早期ゲート iteration: N1 回
-- 挙動評価 iteration: N2 回 (skill-creator 内部)
-- 最終ゲート iteration: N3 回
+- judge iteration: N1 回
+- 実行テスト iteration: N2 回 (skill-creator 内部)
 - description optimization: 実施 / skip
 
 ## 生成物
@@ -434,13 +394,12 @@ best_description を SKILL.md に反映してほしい。
 - 同梱ファイル一覧
 - evals/evals.json + workspace 配下の benchmark/feedback
 
-## Dimension 推移 (初版 → 早期ゲート後 → 最終)
+## Dimension 推移 (初版 → 各 judge 巡)
 (D1-D8 の点数表)
 
 ## 主な改善履歴
-1. 早期ゲートで反映: <要約>
-2. 挙動評価で反映 (user feedback): <要約>
-3. 最終ゲートで反映: <要約>
+1. judge ゲートで反映: <要約>
+2. 実行テストで反映 (user feedback): <要約>
 
 ## 次のアクション
 - git にコミット
@@ -449,77 +408,66 @@ best_description を SKILL.md に反映してほしい。
 
 ---
 
-## Step 12: 上限到達 — ユーザー判断
+## Step 11: Grade A に届かなかったことを知らせる
 
-最終ゲート iter == 2 かつ Grade < A の場合。`AskUserQuestion`:
+Step 3 を 5 巡しても Grade < A の場合。**まず未達を伝える。** 黙って妥協して完了報告しない。
+
+伝える内容:
+
+- 現在の Total Score と Grade、5 巡の推移
+- **どの次元が足を引っ張っているか** (80% 未満の dim を名指し)
+- 巡ごとに何が見つかったか (性質が変わっているか、同じ指摘が往復していないか)
+- 直さなかった指摘と、その理由
+
+そのうえで `AskUserQuestion`:
 
 | 選択肢 | 帰着 |
 |---|---|
-| (Recommended) この grade で妥協終了 | Step 10 (description optimization) へ |
-| もう 1 巡だけ試す | iter 上限を +1 して Step 8 へ。**+1 まで。それ以上は勧めない** |
+| (Recommended) もう 1 巡試す | iter 上限を +1 して Step 4 へ。**+1 ごとに承認を取る。無条件に続けない** |
+| この grade で妥協終了 | Step 9 へ。**完了レポートには実際の Grade を書く。A と偽らない** |
 | 別アプローチ (方針見直し) | Step 1 へ巻き戻し |
 | 中断 | 現状の SKILL.md を残してセッション終了 |
 
-「もう 1 巡」を選ばれた場合、その前に「効いた / 効かなかった指摘パターン」を要約してから次のループに入る (同じ指摘の往復防止)。**その 1 巡は削る方向にだけ使う。**
+「もう 1 巡」を選ばれた場合、その前に「効いた / 効かなかった指摘パターン」を要約してから次のループに入る (同じ指摘の往復防止)。**5 巡を過ぎた追加ラウンドは、足す方向ではなく削る方向に使う。**
 
 ### iter カウンタの管理規約
 
-本スキル内で **3 種類の iter カウンタ** を区別して管理する。`TaskCreate` のタスク命名で識別:
+`TaskCreate` のタスク命名で識別する。**初回を #1 とする。**
 
-| カウンタ | 上限 | 管理タスク名 | リセット契機 |
-|---|---|---|---|
-| 早期ゲート iter | 2 | `早期ゲート iter #N` | Step 6 進入時にリセット |
-| 挙動評価 iter (skill-creator 内部) | skill-creator 任せ (通常 3-5) | `挙動評価 iter #N` (報告ベース) | Step 6 完了時に確定 |
-| 最終ゲート iter | **2** (Step 12 で +1 のみ可) | `最終ゲート iter #N` | Step 6 巻き戻し時もリセットしない (累積) |
+| カウンタ | 開始値 | +1 する時点 | 上限 | 備考 |
+|---|---|---|---|---|
+| **judge iter** | 1 (Step 3 初回) | Step 5 / Step 8 の反映直後 | **5** (Step 11 で +1 ずつ、承認つき) | 実行テストから戻ってもリセットしない (累積) |
+| 実行テスト iter | skill-creator 管理 | skill-creator 管理 | skill-creator 任せ (通常 3-5) | Step 6 完了時に確定 |
 
-Step 12 で「+1」を選ばれたら、TaskList 上に `最終ゲート iter #3` のタスクを生やし、内部カウンタの上限値だけを上書きする (既存タスクは残す、何が起きたか可視化のため)。
+**judge iter は累積である。** Step 6 → Step 8 → Step 3 と戻ってきたときも 1 に戻さない。戻すと 5 巡の上限が意味を失い、無限に回せてしまう。
 
----
+タスク名は `judge iter #N` / `実行テスト iter #N`。Step 11 で「+1」を選ばれたら `judge iter #6` 以降のタスクを生やし、内部カウンタの上限値だけを上書きする (既存タスクは残す、何が起きたか可視化のため)。
 
 ## このスキル自身を直したとき (自己適用)
 
-**このファイルを直したら、直した版を自分で通してから使う。**
+**このファイルを直したら、直した版を自分で通してから使う。** 他の skill に課している検査を自分だけ免除しない。
 
-かけるのは **早期ゲート相当の 1 段だけ** で、Step 6 の挙動評価と Step 7 の最終ゲートは通さない。理由は下記 2 のとおり、このスキルの挙動評価は専用の eval では作れないためである。**免除していることを承知のうえで免除している**、と読めるようにここに書いておく。
-
-1. **skill-judge をかけ、Critical Issues を 0 にする。** Grade は問わない。**上限は Step 3 と同じ 2 iteration**。2 巡で 0 にならなければ、残りを既知の限界として書いて先へ進む (自分にだけ上限を外さない)
-2. **次に実際にこのスキルを使ったセッションが、挙動評価そのものになる**。専用の eval は作らない。作っても、指示に従った結果は実際に従ってみないと出ないため
-3. 使い終わったら、**そのセッションで自分の指示が害を出さなかったかを振り返る**。とくに下記
+1. **skill-judge をかけ、Grade A を目指す。** 上限は Step 3 と同じ 5 巡。届かなければユーザーに知らせる (他の skill に A を課しながら、自分にだけ緩い基準を使わない)
+2. **Step 6 (実行テスト) は免除する。** 理由は原理的な不可能性ではなく **コスト** である — 挙動を測るには対象となる skill を 1 つ実際に作る必要があり、1 回 1.5〜5 時間かかる。**免除していることを承知のうえで免除している**、と読めるようにここに書いておく
+3. **代わりに、次に実際にこのスキルを使ったセッションが挙動評価になる。** 使い終わったら下記を振り返る
 
 ### 数値の指示は、従ってみるまで害が見えない
 
-このスキルは回数・上限・閾値を指示する (最終ゲート 2 巡、早期ゲート 2 巡、Grade A 108+)。**これらの妥当性は、従ったセッションの中でしか観測できない。** 文書を読んでいるだけでは分からない。
+このスキルは回数・上限・閾値を指示する (judge ゲート 5 巡、Grade A 108+)。**これらの妥当性は、従ったセッションの中でしか観測できない。** 文書を読んでいるだけでは分からない。
 
-実例。最終ゲートの上限はもともと 5 巡で、Step 12 には「もう 5 回試す」という選択肢まであった。deep-interrogation を作る際にその指示どおり 4 巡回したところ、**直すたびに本文が伸び (165 → 346 行、2.1 倍)、点は上がらなかった** (codex 104→110→104→103、Claude subagent 105→105→103→102)。上限を 2 巡に改めたのはこの観測による。**5 という数字は、5 巡回してみるまで害を出さなかった。**
-
-数字の読み方に注意する。**4 巡通した正味はほぼ横ばい (〜3 点減) であって、暴落ではない。** 上限 2 を支えている主な根拠は点数ではなく、**見つかったものの性質が巡ごとに軽くなること** (構造的 → 継ぎ目の不整合 → 引用符の打ち方) と、**本文が 2.1 倍に伸びたこと** である。判定者どうしの差 (102〜110) が巡ごとの変化幅と同じなので、点数だけでは何も言えない。
+実例。judge ゲートの上限を 2 巡に下げたことがあるが、それは「Grade A に届かなくても打ち切る」という副作用を持っていた。逆に上限を緩めれば、直すたびに本文が伸びて密度が下がる。**どちらの数字も、その回数を実際に回してみるまで害を出さなかった。**
 
 だから、このスキルを使ったあとは次を確認する。
 
 - 指示した回数を実際に回して、**後半の巡が価値を出していたか**
-- 成果物が **どれだけ長くなったか**。3 割を超えていたら、その回数指示は多すぎる
+- 成果物が **どれだけ長くなったか**
 - 指示に従った結果として **新しく作られた欠陥** がなかったか (前の巡の修正が次の巡の指摘を生んでいないか)
 
-観測した内容は、数値の隣に実測として書き残す。**根拠のない数字を残さない。**
+観測した内容は `${CLAUDE_PLUGIN_ROOT}/skills/skill/references/iteration-evidence.md` に追記する。**根拠のない数字を本文に残さない。**
 
 ### 一般化を適用先ごとに切る
 
-ある作業で測った回数を、別の作業へそのまま持ち出さない。
-
-観測は 2 件ある。**規則の文書を採点する場合** (このスキルの最終ゲート、上表) は逓減した。**主張のツリーを採点する場合** —— deep-interrogation が自分の生成物を採点させた 3 ケース —— は逓減しなかった。3 ケースの巡数は 1 / 1 / 3 で、3 巡回した回は **1 巡目=構造の欠陥、2 巡目=材料の手落ち、3 巡目=全枝が乗っていた未確認の前提** と、巡ごとに違う階層の欠陥が出ている。**3 巡目が最も重い指摘だった。**
-
-いずれも n が小さく、**「逓減する/しない」を一般則として主張できる量ではない**。言えるのは、直し方が「文章を足す」になる対象では伸びが効いて逓減しやすい、という機構だけである。数値を書くときは **どの種類の対象で何件測ったか** を添える。
-
-### 数値の出所
-
-| 数値 | 裏づけ |
-|---|---|
-| 最終ゲート 2 巡 | 実測 (Step 7 の 4 巡表、判定者 2 系統) |
-| 早期ゲート 2 iteration | **暫定 (未測定)** |
-| 「3 割以上長くなったら」 | **暫定 (未測定)**。実測事例は 2.1 倍 = 110% 増で、30% とは無関係 |
-| 「D1/D2/D5/D6/D8 が 40% 未満なら警告」 | **暫定 (未測定)** |
-| Step 6 のコスト目安 (30-60 分/iter 等) | **暫定**。1 回の実施から起こした概算 |
-| Grade A = 108+/120、D4 = 15/120 | skill-judge 由来 (rubric の定義) |
+ある作業で測った回数を、別の作業へそのまま持ち出さない。**規則の文書を採点する場合と、主張のツリーを採点する場合で、巡ごとの収穫の減り方が違った** (実測は上記 reference)。いずれも n が小さく一般則にはできない。数値を書くときは **どの種類の対象で何件測ったか** を添える。
 
 ---
 
@@ -529,34 +477,37 @@ Step 12 で「+1」を選ばれたら、TaskList 上に `最終ゲート iter #3
 |---|---|---|
 | Step 0 | 不足依存の自動 install | `AskUserQuestion` |
 | Step 2 | 新規ファイル作成計画 | skill-creator 内部の `ExitPlanMode` または本スキル側の確認 |
-| Step 4 / 8 | 反映する指摘の選定 | `AskUserQuestion` (multiSelect) |
-| Step 5 / 9 (大規模時) | 章構成変更 / 同梱ファイル追加 | `ExitPlanMode` |
-| Step 9 | 本文改変系の指摘を反映する=Step 6 に巻き戻す決定 | `AskUserQuestion` (再実行コスト確認) |
-| Step 10 | description optimization の実行可否 | `AskUserQuestion` |
-| Step 12 | ループ上限到達後の方針 | `AskUserQuestion` |
+| Step 4 | 反映する指摘の選定 | `AskUserQuestion` (multiSelect) |
+| Step 5 / 8 (大規模時) | 章構成変更 / 同梱ファイル追加 | `ExitPlanMode` |
+| Step 6 | 実行テストの着手 (1.5〜5 時間かかる) | コスト提示のうえ確認 |
+| Step 9 | description optimization の実行可否 | `AskUserQuestion` |
+| Step 11 | 5 巡で Grade A 未達のときの方針 (まず未達を知らせる) | `AskUserQuestion` |
 
 ---
 
 ## NEVER アンチパターン
 
 - ❌ **Step 0 をスキップ** — 依存欠落のまま Step 2 以降に進むと黙って失敗する
-- ❌ **Step 2 で skill-creator に test 実行まで一気に走らせる** — 早期ゲートを挟む意味が消え、judge 指摘で後から本文を書き換える羽目になる
-- ❌ **Step 6 の skill-creator 挙動評価に介入** — subagent 実行 / benchmark.json / viewer 等を本スキル側から触らない。skill-creator の judgment を尊重
-- ❌ **Step 9 で本文改変したのに Step 7 直行** — 挙動評価の前提が崩れる。「巻き戻し前チェックリスト」を必ず通る
-- ❌ **「skill-judge の指摘は description 周りだけ」と決めつけ** — D4 (description) は 15/120 = 12.5% のみ。残り 87.5% は本文改変要求
+- ❌ **Step 2 で skill-creator に test 実行まで一気に走らせる** — judge ゲートを挟む意味が消え、judge 指摘で後から本文を書き換える羽目になる
+- ❌ **Step 6 の skill-creator 実行テストに介入** — subagent 実行 / benchmark.json / viewer 等を本スキル側から触らない。skill-creator の judgment を尊重
+- ❌ **Grade A を通す前に Step 6 へ進む** — 設計が固まる前に 1.5〜5 時間を使い、そのあとの本文改変で benchmark の前提が崩れる
+- ❌ **実行テストのあとに本文を直して、judge を通さず完了させる** — 直した版は採点を受けていない。Step 8 からは必ず Step 3 へ戻る
+- ❌ **「skill-judge の指摘は description 周りだけ」と決めつけ** — D4 の配点は 15/120 のみ。残り 105/120 は本文・章構成・scripts/references を見る次元
 - ❌ **一括 Edit** — `replace_all` 等で複数指摘をまとめて反映しない。1 指摘 = 1 Edit (副作用追跡のため)
-- ❌ **Grade A 達成後の勝手なループ継続** — Step 10/11 へ進んで完了させる
+- ❌ **Grade A 達成後の勝手なループ継続** — Step 6 の実行テストへ進む
 - ❌ **skill-creator を迂回して自前で SKILL.md を書く** — 重複実装 + skill-creator の進化に乗れない
 - ❌ **このスキル自身の修正を、gate を通さずに使い始める** — 他の skill に課している検査を自分だけ免除することになる
-- ❌ **Grade が上がらないからと巡を足し続ける** — 3 巡目以降は本文が伸びて密度が下がり、足した記述が新しい矛盾を作る。実測で点が下がっている
+- ❌ **Grade A に届かないまま黙って完了報告する** — 5 巡で届かなければ Step 11 でユーザーに知らせる。妥協は本人の判断であって、こちらが勝手に決めない
+- ❌ **5 巡を過ぎて承認なしに巡を足し続ける** — 3 巡目以降は本文が伸びて密度が下がり、足した記述が新しい矛盾を作る。+1 ごとに承認を取る
 - ❌ **回数や閾値を、根拠なしに書く / 別種の作業から流用する** — 数値の害は従ってみるまで見えないので、測った対象の種類とセットで書く
 
 ---
 
 ## References
 
-- [skill-creator (Claude プラグイン) 公式](https://docs.claude.com/en/docs/claude-code/plugins) — 詳細は `references/install-skill-creator.md`
-- [softaworks/agent-toolkit](https://github.com/softaworks/agent-toolkit) — skill-judge の本家。詳細は `references/install-skill-judge.md`
+- [skill-creator (Claude プラグイン) 公式](https://docs.claude.com/en/docs/claude-code/plugins) — 詳細は `${CLAUDE_PLUGIN_ROOT}/skills/skill/references/install-skill-creator.md`
+- [softaworks/agent-toolkit](https://github.com/softaworks/agent-toolkit) — skill-judge の本家。詳細は `${CLAUDE_PLUGIN_ROOT}/skills/skill/references/install-skill-judge.md`
 - [Agent Skills Specification](https://agentskills.io/specification) — skill-judge の rubric が依拠する仕様
-- `references/grade-rubric.md` — skill-judge の 8 次元 / 120 点 / A-F の早見表 + 各 dim の本文改変要求度
-- `scripts/check-deps.sh` — 依存検出スクリプト
+- `${CLAUDE_PLUGIN_ROOT}/skills/skill/references/grade-rubric.md` — skill-judge の 8 次元 / 120 点 / A-F の早見表 + 各 dim の本文改変要求度
+- `${CLAUDE_PLUGIN_ROOT}/skills/skill/references/iteration-evidence.md` — 巡数・閾値の実測記録。**上限や閾値を変えるときだけ読む。通常は読まない**
+- `${CLAUDE_PLUGIN_ROOT}/skills/skill/scripts/check-deps.sh` — 依存検出スクリプト

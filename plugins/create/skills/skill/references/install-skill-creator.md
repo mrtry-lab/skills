@@ -41,4 +41,4 @@ Claude Code の Skill tool 一覧に `skill-creator:skill-creator` が現れて�
 
 不可。`create-skill` は Step 2 で skill-creator に初版生成を委譲する設計。skill-creator が無い環境では本スキルは動作しない。
 
-どうしても skill-creator を入れられない場合は、手動で `skills/<name>/SKILL.md` を書き、Step 3 (skill-judge) 以降の評価 → 修正ループだけを本スキルから使う運用も一応可能 — その場合は Step 0 で「skill-creator なしで続行」を選び、Step 2 をスキップして Step 3 から開始する。
+どうしても skill-creator を入れられない場合は、**本スキルを使わない**。手動で SKILL.md を書いて skill-judge だけかける運用は、本スキルの NEVER (「skill-creator を迂回して自前で SKILL.md を書く」) に正面から反する。Step 0 の選択肢にも無い。挙動評価を欠いた設計レビューだけで「品質を担保した」と記録が残るのが害なので、install できるまで待つか、`skill-creator:skill-creator` を直接呼ぶ。
