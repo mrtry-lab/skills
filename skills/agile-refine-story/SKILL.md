@@ -168,9 +168,31 @@ Story が `nature:chaotic` ラベルを持つ場合、通常の Step 3 〜 Step 
 - 観測コストが投資に見合わないストーリーは `> 観測しない（理由: ...）` で残してよい
 - 探索系（`nature:experimental`）の Story は実験計画セクションが Outcome Done を兼ねる
 
+### `nature:experimental` の実験計画
+
+experimental Story では本 Step が実験計画の設計に置き換わる。単発のスパイクを1本立てるのは、因果が事前に見えない領域で1つの正解を予測して選ぶことにあたるので、成り立ちうる仮説それぞれに小さなプローブを **並行して** 立てる。
+
+以下のフォーマットで「実験計画」セクションに記述する:
+
+| # | 検証する仮説 | プローブ（何をやるか） | 成功と判定する条件 | 撤退条件 | 失敗しても得られる知見 |
+|---|---|---|---|---|---|
+| 1 | {仮説} | {最小の試行} | {増幅に進む条件} | {打ち切る条件} | {棄却されたとき手元に残るもの} |
+
+満たすべき性質:
+
+- **仮説は複数立てる**。互いに矛盾する仮説を同時に検証してよい。矛盾は排除する対象ではなく探索の幅そのもの
+- **失敗が封じ込められる範囲に収める**。判定基準は「**プローブが1つも失敗しないなら安全側に寄りすぎている**」で、全プローブ成功は設計が保守的すぎたことのサインになる
+- **撤退条件を実験の前に書く**。後から決めると、投じたコストが判断を歪める
+- **失敗しても何かが学べる**。仮説が棄却されたときに残る知見を、設計の時点で言える状態にする
+
+実験対象の絞り込みは3問で決める。何を変えられるか。そのうち変化の影響を監視できるのはどこか。さらにそのうち、成功を容易に増幅し失敗を容易に減衰できるのはどこか。3問目まで残った箇所がプローブの置き場所になる。
+
+実験後に `nature:implementable` へ畳むときの検証条件は `docs/agile-workflow/concepts/cynefin.md` の「experimental を implementable に畳む」を参照。
+
 **Implementation Plan との分担**:
 - 観測指標の **存在 / 期待値 / 観測手段の方針** は Story (本 Step) で確定
 - 観測手段の **具体実装** (GA event 名、カスタムイベント実装の詳細) は Implementation Plan Refinement のロギング実装ステップで確定
+- experimental Story では、**仮説とプローブと撤退条件** は Story (本 Step) で確定し、各プローブの **実行手順** (スパイクの実装範囲、計測の仕込み、環境) は Implementation Plan で確定する
 
 ---
 
@@ -312,3 +334,5 @@ Step 4 のユーザー体験フローと **Step 6 のルール / 具体例** か
 - 🌐 [Agile Story Essentials](https://www.jpattonassociates.com/wp-content/uploads/2015/03/story_essentials_quickref.pdf)（Jeff Patton, PDF）— Refinement・受入基準・INVEST
 - 📖 [INSPIRED](https://www.amazon.co.jp/s?k=INSPIRED+Marty+Cagan)（Marty Cagan）— Refinement の進め方
 - 📦 [Scrum Guide Expansion Pack](https://scrumexpansion.org/) — Holistic Testing（Definition of Outcome Done / Example Mapping / Three Amigos）/ PBI フォーマット自由
+- 🌐 [Safe to fail probes](https://cynefin.io/wiki/Safe-to-fail_probes) — experimental Story の実験計画（並行ポートフォリオ、増幅と減衰、設計の 3 問）
+- 🌐 [ryuzee.com](https://www.ryuzee.com/)（吉羽龍太郎）— プロダクトバックログリファインメント Deep Dive（上位ほど小さく具体的に、すべてを事前に決めきらず開発者の設計余地を残す）

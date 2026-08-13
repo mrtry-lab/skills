@@ -92,6 +92,10 @@ flowchart TB
 | No | 「書ける」または「調べればわかる」 | Clear / Complicated | `nature:implementable` | 因果関係が明確。ベストプラクティスや専門知識で解決可能 |
 | No | 「やってみないとわからない」 | Complex | `nature:experimental` | 因果関係が事後にしか見えない。実験（Safe-to-Fail プローブ）が必要 |
 
+**どちらの問いにも答えられない場合**: ラベルを推測で貼らない。判定できないまま3択のどれかへ寄せるのは、Cynefin の混乱（Confused）ドメインに自覚なくとどまることにあたり、実務では「とりあえず implementable」に倒れて未確定の仕様が実装へ流れる。対処は Story の分解で、「答えの出せる部分」と「出せない部分」に割ってから断片ごとに問いをかけ直す（手順は `docs/agile-workflow/concepts/cynefin.md` の「どのドメインか決められないとき」）。割った断片が Story として成立するなら Step 5 のスライスに乗せ、成立しないほど小さいなら大きい側の Story に吸収して判定根拠に書き添える。分解しても判定できない断片は experimental に倒す。
+
+**判定根拠は Story 本文に1行残す**。ラベルだけが残ると、後から読む人はそれを所与の分類として扱い、状況が変わっても再判定されない。
+
 **分類後の後続フロー**（詳細は `references/cynefin-guide.md`）:
 
 - `nature:implementable` → `/agile-refine-story` で仕様書レベルまで詳細化 → CodingAgent へ
@@ -181,16 +185,19 @@ NG の Story がある場合は、具体的にどの Story がどの観点で不
 | 状況 | 対応 |
 |------|------|
 | Epic の Opportunity Canvas が不十分 | 「Epic の Problem Space を先に埋めましょう」と `/agile-create-epic` に誘導 |
-| ストーリーが大きすぎる（1スプリントに収まらない） | INVEST の S（Small）を満たすまで縦切りで分割する |
+| ストーリーが大きすぎる（1スプリントに収まらない） | INVEST の S（Small）を満たすまで縦切りで分割する。切り口は `docs/agile-workflow/concepts/backlog-health.md` 参照 |
+| nature 分類の問いに答えられない | ラベルを推測で貼らない。Step 4 の分解手順で「答えの出せる部分 / 出せない部分」に割ってから判定し直す |
 | ストーリーが小さすぎる（単独でユーザー価値がない） | 隣のストーリーと統合する。タスクレベルまで分解しない |
 | Cynefin 分類で意見が割れる | experimental 寄りに倒す。検証コストは実装の手戻りコストより常に安い |
 | Issue Type `Story` が Organization に未設定 | Organization Settings → Planning → Issue types で `Story` を作成するようユーザーに案内する |
 
 ## NEVER — アンチパターン
 
-- **NEVER: 技術レイヤーで切るな** — 「フロントエンド Story」「バックエンド Story」は NG。ユーザーに価値が届く縦切りで常に分割する
+- **NEVER: 技術レイヤーで切るな** — 「フロントエンド Story」「バックエンド Story」は NG。判定の問いは「この Story だけをリリースしたとき、誰かからフィードバックが得られるか」。実際に使える切り口（ワークフローのステップ / ビジネスルール / ハッピーパスと例外 / データの種類 / 操作の一部）は `docs/agile-workflow/concepts/backlog-health.md` の「分割はフィードバックを得られる単位で切る」を参照
+- **NEVER: 画面単位で切るな** — 1画面が複数のビジネスルールを含むと Story が肥大化し、1つのルールが複数画面にまたがると分割が不自然に割れる
+- **NEVER: 捨てる判断を先送りするな** — 起票は誰でもでき、削除は誰も自分の判断だと思いたくない。捨てないバックログはゴミ箱になり、並び順の維持もリファインメント対象の選別も破綻する
 - **NEVER: 全ストーリーを implementable にするな** — experimental が0件の Story 群は、未検証の前提の上に実装を積み上げている。最も危険な状態
-- **NEVER: Story の下に Sub-issue（タスク）を作るな** — Issue 階層は Epic → Story の2層のみ。タスク分解は CodingAgent の責務。人間がタスク管理する粒度ではない
+- **NEVER: この段階で Story の下に Task を作るな** — Implementation Plan と Task は Story の sub-issue として、Refinement 完了後に `/agile-refine-implementation-plan` または `/agile-decompose-task-from-implementation-plan` が起票する。Story Mapping の段階で実装タスクまで割ると、まだ確定していない実装方針に分解が引きずられる
 - **NEVER: スコープを探索フェーズ（Step 3）で絞るな** — 探索は発散のフェーズ。収束はリリーススライス（Step 5）で行う。早すぎるスコープ削減はイノベーションを殺す
 - **NEVER: ストーリーマップの精密さにこだわるな** — マップは会話の道具であって、正式な仕様書ではない。完璧なマップより、チームの共有理解のほうが100倍価値がある
 
@@ -202,6 +209,8 @@ NG の Story がある場合は、具体的にどの Story がどの観点で不
 
 - 🌐 [Story Map Concepts](https://www.jpattonassociates.com/wp-content/uploads/2015/03/story_mapping.pdf)（Jeff Patton, PDF）— Story Mapping・バックボーン・Walking Skeleton・Opening/Mid/End Game リリーススライス
 - 📖 [不確実な世界を確実に生きる カネヴィンフレームワークへの招待](https://www.amazon.co.jp/s?k=不確実な世界を確実に生きる+カネヴィン)（コグニティブ・エッジ / 田村洋一）— Cynefin 4 区分（Clear / Complicated / Complex / Chaotic）
+- 🌐 [Cynefin Domains](https://cynefin.io/wiki/Cynefin_Domains) — 制約による区分、混乱（Confused）ドメイン、分類ではなく文脈化
+- 🌐 [ryuzee.com](https://www.ryuzee.com/)（吉羽龍太郎）— プロダクトバックログリファインメント Deep Dive（フィードバックを得られる単位での分割、捨てる判断、画面単位 PBI を避ける）
 - 🌐 [Agile Story Essentials](https://www.jpattonassociates.com/wp-content/uploads/2015/03/story_essentials_quickref.pdf)（Jeff Patton, PDF）— INVEST 性質
 - 📖 [アートオブアジャイルデベロップメント](https://www.amazon.co.jp/s?k=アートオブアジャイルデベロップメント)（Jim Shore）— リリース計画
 - 📦 [Scrum Guide Expansion Pack](https://scrumexpansion.org/) — Complexity 拡張（Cynefin 4 区分の現代解釈）

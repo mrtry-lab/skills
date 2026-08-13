@@ -119,6 +119,20 @@ Step 2 / 2' の出発点（Implementation Plan の Task 分解計画 / team-cont
 
 **粒度:** 1 Task = 1 PR、半日〜2日。分割パターン別の Task 数目安は `docs/agile-workflow/operations.md` の「Task の粒度（1 PR 単位の定義）とタスク分割設定」を参照。10超えたら Story 自体を分割すべき。
 
+**構造の変更を独立 Task に切るかの判断:**
+
+振る舞いを変えない構造の変更（既存コードの整理・共通化・分割）が必要な場合、それを独立 Task にするかどうかはレビューの認知コストで決める。振る舞いの変更と構造の変更が1つの diff に混ざると、レビュアーは差分の1行ごとに「意図した振る舞いの変更か、整頓のついでに混入したデグレか」を判定させられる。
+
+| 構造変更の規模 | 扱い |
+|---|---|
+| 数分で終わる（ガード節・デッドコード削除・説明変数の抽出） | Task を分けない。直後の振る舞い変更 Task に含め、コミットだけ分ける |
+| 半日以上かかる / 複数 Task が同じ土台を必要とする | 独立 Task に切り、依存の先頭に置く。完了条件は「既存テストが緑のまま通る」 |
+| 将来その箇所を変更する見込みが無い | 切らない。結合削減はコストであり、変更の見込みが無ければ支出が正当化されない |
+
+独立 Task にした構造変更は、受入基準をカバーしない Task になる（Step 6 のカバレッジ検証 #2「どの受入基準もカバーしていない Task がないか」の例外）。Step 4 の一覧では「カバーする受入基準」列に `—（構造変更）` と書き、後続 Task の土台であることを依存列で示す。
+
+判断の背景は `docs/agile-workflow/concepts/tidy-first.md` を参照。
+
 分解軸が明確なら単案で提示。迷う場合は2-3パターンを提示する。
 
 ## Step 4: Sub-issue一覧の確定
@@ -127,6 +141,7 @@ Step 2 / 2' の出発点（Implementation Plan の Task 分解計画 / team-cont
 
 | # | タイトル | 依存 | カバーする受入基準 |
 |---|---|---|---|
+| 0 | [Tidy] 送信処理を呼び出し元から分離 | なし | —（構造変更） |
 | 1 | [Schema] APIスキーマ定義 | なし | — |
 | 2 | [BE] エンドポイント実装 | #1 | AC1, AC3 |
 | 3 | [FE] フォーム画面実装 | #1 | AC2, AC4 |
@@ -170,7 +185,7 @@ Step 2 / 2' の出発点（Implementation Plan の Task 分解計画 / team-cont
 
 検査観点:
 1. 親 Story の全受入基準（正常系・異常系）が、いずれかの Task の振る舞い仕様でカバーされているか
-2. どの受入基準もカバーしていない Task がないか（スコープ外の混入）
+2. どの受入基準もカバーしていない Task がないか（スコープ外の混入）。「カバーする受入基準」が `—（構造変更）` の Task は例外で、後続 Task の土台であることが依存関係で示されているかを確認する
 3. Task 間の依存関係に循環がないか
 4. 各 Task の振る舞い仕様に、CodingAgent が TDD を開始できるだけの具体性があるか
 5. テスト設計がテストピラミッドに沿っているか（ユニットテスト中心、E2E 最小限）
@@ -216,6 +231,8 @@ Step 2 / 2' の出発点（Implementation Plan の Task 分解計画 / team-cont
 
 - **NEVER: 親の受入基準をそのままコピーするな** — Task の完了条件は実装視点で書き直す。コピーすると「何をテストすれば閉じてよいか」が曖昧になる
 - **NEVER: 単なる作業メモを Sub-issue にするな** — 独立してレビューできない作業はチェックリストで十分
+- **NEVER: 構造の変更を振る舞いの変更 Task に紛れ込ませるな（規模が大きい場合）** — 半日以上かかる構造変更が振る舞い変更 Task に混ざると、PR の diff でレビュアーが1行ごとに意図を判定させられる。数分で済む整頓は逆に Task を分けない
+- **NEVER: 変更の見込みが無い箇所の構造変更を Task にするな** — 結合削減はコストであり、将来その箇所を変更する見込みがあるときにだけ支出が正当化される
 - **NEVER: カバレッジ検証を省略するな** — 全 Task 完了しても親の受入基準が満たせない事態を防ぐ唯一の手段
 - **NEVER: Implementation Plan を作るべき複雑度の Story を軽量モードで強引に処理するな** — Task 数が想定より増えそうなら中断し、`/agile-refine-implementation-plan` を案内する
 - **NEVER: Implementation Plan ベースモードで Implementation Plan の Task 分解計画を勝手に書き換えるな** — Implementation Plan が確定済みの分解計画は踏襲する。変更が必要なら Implementation Plan を再 Refinement する
@@ -228,4 +245,5 @@ Step 2 / 2' の出発点（Implementation Plan の Task 分解計画 / team-cont
 
 - 🌐 [Agile Story Essentials](https://www.jpattonassociates.com/wp-content/uploads/2015/03/story_essentials_quickref.pdf)（Jeff Patton, PDF）— INVEST・Task 分解粒度
 - 📖 [アジャイル型プロジェクトマネジメント](https://www.amazon.co.jp/s?k=アジャイル型プロジェクトマネジメント)（Jim Highsmith）— Task 設計
+- 📖 [Tidy First?](https://www.amazon.co.jp/s?k=Tidy+First+Kent+Beck)（Kent Beck）— 振る舞いの変更と構造の変更の分離、結合削減が正当化される条件
 - 📦 [Scrum Guide Expansion Pack](https://scrumexpansion.org/) — Holistic Testing Observe 段階（Telemetry Task 必須化、品質スコアリング #8）

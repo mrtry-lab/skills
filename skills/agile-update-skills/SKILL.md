@@ -1,6 +1,6 @@
 ---
 name: agile-update-skills
-description: "agile-* スキル群と関連ドキュメント (docs/agile-workflow/) を一括で最新化する。同梱の scripts/update.sh が `gh skill install` で 12 スキルを上書きインストール、`docs/agile-workflow/` 全 12 ファイル (README / setup / operations + 9 concepts) を curl で取得、共有スクリプト validate-mermaid.mjs を `.claude/scripts/` に取得する。Use when agile-* を初期導入したとき、定期的に最新版に追従したいとき、`docs/agile-workflow/` を消してしまったとき。Triggers: agile アップデート, agile-* 更新, スキル更新, agile skills update, docs/agile-workflow 再取得, agile セットアップ後の更新, agile スキル最新化."
+description: "agile-* スキル群と関連ドキュメント (docs/agile-workflow/) を一括で最新化する。同梱の scripts/update.sh が `gh skill install` で 12 スキルを上書きインストール、`docs/agile-workflow/` 全 15 ファイル (README / setup / operations + 12 concepts) を curl で取得、共有スクリプト validate-mermaid.mjs を `.claude/scripts/` に取得する。Use when agile-* を初期導入したとき、定期的に最新版に追従したいとき、`docs/agile-workflow/` を消してしまったとき。Triggers: agile アップデート, agile-* 更新, スキル更新, agile skills update, docs/agile-workflow 再取得, agile セットアップ後の更新, agile スキル最新化."
 ---
 
 # Agile Update Skills
@@ -9,7 +9,7 @@ description: "agile-* スキル群と関連ドキュメント (docs/agile-workfl
 > 📋 **進捗管理**: Workflow が 5 つ以上の Step を持つ場合、各 Step を `TaskCreate` で起こし、着手時に `TaskUpdate` で `in_progress`、完了時に `completed` に遷移させる。途中中断時の再開ポイントが示せ、並列サブエージェント (Three Amigos 等) の進捗も可視化できる。
 > 📐 **不可逆操作の承認**: スキル / docs / scripts の上書きインストールなど外部状態を変える操作の前に、`ExitPlanMode` で計画を提示し人間の承認を取る (Plan mode 経由)。本スキルに Issue / PR 起票は存在しない — 実ゲートは Step 2 の上書き許可。
 
-agile-* スキル群一式と関連ドキュメント (`docs/agile-workflow/`)、共有スクリプト (`validate-mermaid.mjs`) を一括で最新化する。実体は同梱の `scripts/update.sh` で、(1) `gh skill install` の上書きインストール、(2) `docs/agile-workflow/` 配下 12 ファイルの curl フェッチ、(3) `validate-mermaid.mjs` の `.claude/scripts/` への curl フェッチを順次実行する。
+agile-* スキル群一式と関連ドキュメント (`docs/agile-workflow/`)、共有スクリプト (`validate-mermaid.mjs`) を一括で最新化する。実体は同梱の `scripts/update.sh` で、(1) `gh skill install` の上書きインストール、(2) `docs/agile-workflow/` 配下 15 ファイルの curl フェッチ、(3) `validate-mermaid.mjs` の `.claude/scripts/` への curl フェッチを順次実行する。
 
 ## When to Use
 
@@ -84,7 +84,7 @@ bash .claude/skills/agile-update-skills/scripts/update.sh \
 
 スクリプトは 3 段で処理する:
 1. `SKILLS` 配列の 12 スキル (`agile-craft-vision` 〜 `agile-sprint-review` 〜 `agile-update-skills` 自身) を順次インストール
-2. `docs/agile-workflow/` 配下 12 ファイル (README / setup / operations + 9 concepts) を curl 取得
+2. `docs/agile-workflow/` 配下 15 ファイル (README / setup / operations + 12 concepts) を curl 取得
 3. 共有スクリプト `validate-mermaid.mjs` を `--scripts-dir` (デフォルト `.claude/scripts/`) に curl 取得
 
 失敗があれば標準出力に `FAIL: <skill>` が出るので、ユーザーに見せて手動再実行を案内する。
