@@ -9,6 +9,15 @@
   },
   "plugins": [
     {
+      "name": "agile",
+      "description": "Vision から Epic / Story / Implementation Plan / Task / PR / Sprint Review まで、GitHub Projects (v2) 上のアジャイル運用を一貫して回す 11 スキル。",
+      "version": "0.1.0",
+      "author": {
+        "name": "mrtry-lab"
+      },
+      "source": "./plugins/agile"
+    },
+    {
       "name": "antigravity",
       "description": "Delegate tasks to the Antigravity CLI (agy) from Claude Code, with agent definitions and background jobs.",
       "version": "0.1.0",
@@ -18,13 +27,13 @@
       "source": "./plugins/antigravity"
     },
     {
-      "name": "create",
-      "description": "Create GitHub issues, pull requests, Agent Skills, and Claude Code subagents. Skill and agent generation follows a three-layer prompt model shared across Claude, GPT, and Gemini.",
+      "name": "general",
+      "description": "特定のワークフローに縛られない汎用スキル群。GitHub Issue / PR の軽量作成、Agent Skill と subagent 定義の生成、結論を出す前に理解を掘り切るための思考規範。",
       "version": "0.1.0",
       "author": {
         "name": "mrtry-lab"
       },
-      "source": "./plugins/create"
+      "source": "./plugins/general"
     }
   ]
 }

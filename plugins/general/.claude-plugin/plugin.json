@@ -1,0 +1,8 @@
+{
+  "name": "general",
+  "version": "0.1.0",
+  "description": "特定のワークフローに縛られない汎用スキル群。GitHub Issue / PR の軽量作成、Agent Skill と subagent 定義の生成、結論を出す前に理解を掘り切るための思考規範。skill と agent の生成は Claude / GPT / Gemini で共有する三層プロンプトモデルに沿う。",
+  "author": {
+    "name": "mrtry-lab"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "claude-hooks-mermaid",
+  "private": true,
+  "type": "module",
+  "description": "Mermaid syntax validator invoked from a Claude Code PostToolUse hook",
+  "dependencies": {
+    "dompurify": "^2.5.8",
+    "jsdom": "^29.0.0",
+    "mermaid": "^11.0.0"
+  }
+}

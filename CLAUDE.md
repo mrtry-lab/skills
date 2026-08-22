@@ -48,7 +48,7 @@ skill を書くときは、テキスト指示で済ますのではなく、対�
 - 観点が 2 つしかない / 計算量が小さい (subagent 起動オーバーヘッドが効果を上回る)
 - 自由対話が必要なフェーズ (subagent はユーザー対話に向かない)
 
-実装例: `skills/agile-craft-vision` Step 4 (2 並列) / `agile-refine-story` Step 8 (3 並列) / `agile-refine-implementation-plan` Step 14 (3 並列) / `agile-create-epic` 4 リスクチェック (5 並列) / `agile-setup-project` smoke test view 確認 (3 並列)。
+実装例: `/agile:craft-vision` Step 4 (2 並列) / `/agile:refine-story` Step 8 (3 並列) / `/agile:refine-implementation-plan` Step 14 (3 並列) / `/agile:create-epic` 4 リスクチェック (5 並列) / `/agile:setup-project` smoke test view 確認 (3 並列)。
 
 ### Browser 操作 (Claude for Chrome 等) で Web UI を自動化する
 
@@ -61,7 +61,7 @@ skill 側の正しい組み立て:
 3. 完了後 screenshot をユーザーに提示して結果確認
 4. browser が利用できない / 操作が失敗した場合の **手動 fallback** として、URL + 手順をテキストで案内する代替パスも skill 内に残しておく
 
-指示書は要素のラベルテキスト・期待する画面遷移・成功条件・失敗時のフォールバックを明示する。実装例は `skills/agile-setup-project/references/browser-issue-types.md` / `browser-workflows.md` / `browser-views.md` 参照。
+指示書は要素のラベルテキスト・期待する画面遷移・成功条件・失敗時のフォールバックを明示する。実装例は `plugins/agile/skills/setup-project/references/browser-issue-types.md` / `browser-workflows.md` / `browser-views.md` 参照。
 
 ---
 
@@ -69,10 +69,10 @@ skill 側の正しい組み立て:
 
 新規 skill を作成 / 既存 skill を改修するとき、以下を確認:
 
-- [ ] **冒頭ポインタ 3 行を入れる** — AskUserQuestion / TaskCreate / ExitPlanMode の利用方針 (`agile-*` SKILL.md 群を参照、文言は揃える)
+- [ ] **冒頭ポインタ 3 行を入れる** — AskUserQuestion / TaskCreate / ExitPlanMode の利用方針 (`plugins/agile/skills/*/SKILL.md` を参照、文言は揃える)
 - [ ] **多段階 (5+ Step) なら Workflow 図を mermaid で書く** — `flowchart TB` で Step 名 + 矢印
 - [ ] **人間承認ゲート** を SKILL.md 末尾の「決定境界」セクションに列挙する。Issue/PR/Status 系は Plan mode に乗せる
-- [ ] **決定境界の Plan mode 定型は `docs/agile-workflow/concepts/ai-decision-boundary.md` への参照 1 行にする** — 「Plan mode の活用」定型段落を SKILL.md 側に再掲しない (スキル固有の承認ゲート列挙だけを書く)
+- [ ] **決定境界の Plan mode 定型は `references/agile-workflow/concepts/ai-decision-boundary.md` への参照 1 行にする** — 「Plan mode の活用」定型段落を SKILL.md 側に再掲しない (スキル固有の承認ゲート列挙だけを書く)
 - [ ] **不可逆操作の前に `ExitPlanMode` を呼ぶ** ように Step 説明で明示する
 - [ ] **NEVER アンチパターン** を末尾に列挙 (やってはいけない操作を具体化)
 - [ ] **References** セクションに参考にした書籍 / 記事 / フレームワークを列挙
@@ -81,40 +81,30 @@ skill 側の正しい組み立て:
 
 ---
 
-## skill にするか plugin にするか
+## どの plugin に置くか
 
-このリポジトリは skill 集であり、同時に plugin marketplace でもある。既定は skill で、次のいずれかに当てはまるときだけ `plugins/` に置く。
+このリポジトリは plugin marketplace で、**skill はすべて `plugins/<name>/skills/` に置く**。`gh skill install` 用の素の `skills/` は持たない。plugin にまとめることで、複数 skill が同じ資料 (`references/`) やスクリプト (`scripts/`) を 1 箇所だけ持って共有でき、slash command や subagent 定義も同じ配布単位に同梱できる。
 
-- 単一の入口では足りず、**複数の slash command** が要る (実行と状態確認と回収が別コマンドになる等)
-- **subagent 定義** を同梱して、主エージェントの context を分離する必要がある
-- **常時参照される実行スクリプト** があり、skill 本文ではなくコードが処理の主体になっている
+新しい skill をどの plugin に入れるかは、**運用の文脈を共有するか** で決める。
 
-配布方法も違う。skill は `gh skill install`、plugin は `/plugin marketplace add mrtry-lab/skills` からインストールする。plugin が内部でだけ使う skill は `user-invocable: false` を付けて `plugins/<name>/skills/` に置き、`skills/` には出さない。
+- 特定のワークフロー (agile 運用など) の中でだけ意味を持ち、その文脈の資料を読むなら → そのワークフローの plugin
+- どのリポジトリでも単体で使えるなら → `general`
+
+新しい plugin を立てるのは、**独立した運用体系** を持つとき (専用の設定ファイル、専用の概念ドキュメント、他と混ぜると認知が混ざる語彙) に限る。skill が 1 つ増えるたびに plugin を作らない。
+
+plugin が内部でだけ使う skill は `user-invocable: false` を付ける。
+
+### 「毎回 X する」は skill ではなく hook にする
+
+skill / CLAUDE.md に「毎回 X しろ」と書いても、実行するかどうかは Claude の判断を経由する。**書き込みのたびに必ず走ってほしい検査は hook にする** — harness が実行するので、モデルが忘れても走り、失敗すれば Claude に差し戻される。
+
+hook は plugin の配布物とは独立させ、`hooks/<name>/` に実体と README を置いて `~/.claude/hooks/` へコピーしてもらう。実例は `hooks/mermaid/`（Mermaid 構文検証）。plugin 側は hook の存在を前提にせず、hook が無くても動く状態を保つ。
 
 ---
 
 ## ディレクトリ構成
 
 ```
-skills/<skill-name>/
-├── SKILL.md              # スキル本体 (frontmatter + 本文)
-├── scripts/              # 実行可能スクリプト (任意)
-├── templates/            # 同梱テンプレ (任意、Issue / PR 用 等)
-└── references/           # 参考資料 (任意、テンプレ的文書 等)
-
-docs/
-├── agile-workflow/       # agile-* 共通の運用概念ドキュメント
-│   ├── README.md         # ワークフロー全体像 + skill 一覧
-│   ├── setup.md          # セットアップ手順
-│   ├── operations.md     # Status フロー / ビュー / 用語マッピング 等
-│   └── concepts/         # 概念定義 (Cynefin / Three Amigos / Outcome Done 等)
-└── vision/               # プロダクトビジョン (利用者リポジトリでは README.md + 任意の参考資料)
-
-shared/
-└── references/           # 利用者リポジトリへ配置する設定テンプレ (JSON、raw URL から curl で取得)
-    ├── github-projects.json.template
-    └── team-context.json.template
-
 .claude-plugin/
 └── marketplace.json      # plugin marketplace の定義 (plugins/ 配下を列挙)
 
@@ -122,26 +112,38 @@ plugins/<plugin-name>/
 ├── .claude-plugin/plugin.json
 ├── commands/             # slash command (/<plugin>:<command>)
 ├── agents/               # subagent 定義
-├── skills/               # plugin 内部からだけ使う skill (user-invocable: false)
-├── scripts/              # 実行スクリプト + tests/
+├── skills/<skill-name>/  # skill (/<plugin>:<skill-name> で呼ぶ)。plugin 内部専用にするなら user-invocable: false
+│   ├── SKILL.md          # スキル本体 (frontmatter + 本文)
+│   ├── scripts/          # その skill だけが使うスクリプト (任意)
+│   ├── templates/        # その skill だけが使うテンプレ (任意)
+│   └── references/       # その skill だけが読む資料 (任意)
+├── references/           # 複数 skill が共有する資料 (${CLAUDE_PLUGIN_ROOT}/references/ で参照)
+├── templates/            # 複数 skill が共有するテンプレ (同上)
+├── scripts/              # 複数 skill が共有する実行スクリプト + tests/
 └── README.md
+
+hooks/<hook-name>/        # Claude Code の hook (~/.claude/hooks/ へコピーして使う)
+├── README.md             # セットアップ手順 + settings.json への追記例
+└── ...                   # 実体 (スクリプト + package.json 等)
 ```
 
 ### 複数 skill が資料を共有するときは plugin にする
 
-`skills/<name>/` は `gh skill install` の配布単位なので、**その外にあるファイルは配布されない**。複数の skill が同じ資料を起動のたびに読むなら、`shared/` に置いて参照させることはできない (毎回 `curl` させるとネットワーク必須になりオフラインで壊れ、各 skill に複製すると必ずズレる)。
+複数の skill が同じ資料を起動のたびに読むなら、資料を plugin 直下の `references/` に 1 箇所だけ置いて `${CLAUDE_PLUGIN_ROOT}/references/<file>` で参照する。各 skill に複製すると必ずズレ、毎回 `curl` させるとネットワーク必須になりオフラインで壊れる。
 
-この場合は `plugins/<name>/` にまとめ、資料を plugin 直下の `references/` に 1 箇所だけ置いて `${CLAUDE_PLUGIN_ROOT}/references/<file>` で参照する。`create` プラグインが実例で、`skill` と `agent` が `references/model-optimization.md` を共有している。
+`general` プラグインでは `create-skill` と `create-agent` が `references/model-optimization.md` を共有している。`agile` プラグインはさらに規模が大きく、11 skill が `references/agile-workflow/` (概念定義 13 ファイル) と `scripts/` (Status 更新・iteration 操作の共通シェル) を共有している。
 
-`shared/references/` に残すのは、**利用者リポジトリへ一度配置して終わるテンプレ** (`*.json.template`) だけにする。こちらは skill が実行時に raw URL から `curl` で取得する。
+**plugin の `references/` に symlink を張らない。実体を置く。** リポジトリの別ディレクトリを正にして symlink で参照すると、`sparsePaths` で `plugins/` だけを切り出した clone、`git-subdir` / `archive` ソース、`core.symlinks=false` が既定の Windows のいずれでもリンクが切れる。plugin が単体で完結するよう、資料そのものを `plugins/<name>/references/` に置く。
 
-`docs/agile-workflow/concepts/` は **agile 運用そのものの概念** だけを置く。Claude Code 固有の指示 (AskUserQuestion の使い方等) はこのディレクトリには入れない (本ファイル CLAUDE.md か skills/<name>/SKILL.md に書く)。
+**plugin 同梱のファイルを `curl` で取りに行かない。** 利用者リポジトリへ配置するテンプレ (`*.json.template`) や資料の写しも、plugin の `templates/` / `references/` に同梱して**そこからコピーする**。raw URL から取ると、インストールされている plugin のバージョンと取得内容がズレるうえ、オフラインで壊れる。実例は `plugins/agile/scripts/fetch-docs.sh` (同梱 `references/agile-workflow/` を `cp -R`) と `generate-github-projects-ref.sh` (同梱 `templates/*.json.template` を `jq` で埋める)。
+
+`plugins/agile/references/agile-workflow/concepts/` は **agile 運用そのものの概念** だけを置く。Claude Code 固有の指示 (AskUserQuestion の使い方等) はこのディレクトリには入れない (本ファイル CLAUDE.md か plugins/<name>/skills/<skill>/SKILL.md に書く)。
 
 ---
 
 ## 命名規約
 
-- **Skill 名**: `[動詞]-[名詞]` 形式 (例: `agile-create-stories`, `agile-refine-story`, `agile-decompose-task-from-implementation-plan`)
+- **Skill 名**: `[動詞]-[名詞]` 形式 (例: `create-stories`, `refine-story`, `decompose-task-from-implementation-plan`)。plugin 配下の skill は plugin 名が scope になるので、skill 名に plugin 名を重ねない (`agile` plugin の `refine-story` を `agile-refine-story` にしない)
 - **設定ファイル**: JSON (`.json.template`)。markdown はデータ保存に使わない (jq で構造化アクセスするため)
 - **ファイル内日付フィールド** (`最終更新: {YYYY-MM-DD}` 等) は書かない — git の履歴で十分
 
@@ -149,7 +151,7 @@ plugins/<plugin-name>/
 
 ## 同一リポジトリで複数 application を扱う場合
 
-モノレポ 1 つに複数プロダクト (例: `fieldnote` と `studio` の 2 アプリ) を載せて agile-* を運用するケース。それぞれ別の GitHub Project / 別のチーム前提を持つ可能性があるので、設定ファイルを **アプリ別に分割** する。
+モノレポ 1 つに複数プロダクト (例: `fieldnote` と `studio` の 2 アプリ) を載せて agile plugin を運用するケース。それぞれ別の GitHub Project / 別のチーム前提を持つ可能性があるので、設定ファイルを **アプリ別に分割** する。
 
 ### 命名規約
 
@@ -172,23 +174,25 @@ plugins/<plugin-name>/
 
 ### docs/vision/ の扱い
 
-複数アプリの場合、Vision も `docs/vision/<app>/README.md` のようにアプリ別に分ける (例: `docs/vision/fieldnote/README.md`, `docs/vision/studio/README.md`)。`/agile-craft-vision` 実行時はどのアプリの Vision か質問してから書き込み先を決める。
+複数アプリの場合、Vision も `docs/vision/<app>/README.md` のようにアプリ別に分ける (例: `docs/vision/fieldnote/README.md`, `docs/vision/studio/README.md`)。`/agile:craft-vision` 実行時はどのアプリの Vision か質問してから書き込み先を決める。
 
 ---
 
-## agile-* スキル群について
+## agile プラグインについて
 
-agile 運用ワークフロー専用の 12 個の skill が `skills/agile-*` に配置されている。ワークフロー全体像・運用ガイド・前提条件は **[docs/agile-workflow/](docs/agile-workflow/)** を参照。
+agile 運用ワークフロー専用の 11 skill が `plugins/agile/skills/` に配置されている。呼び出しは `/agile:refine-story` のように plugin 名を scope として付ける。ワークフロー全体像・運用ガイド・前提条件は **[plugins/agile/references/agile-workflow/](plugins/agile/references/agile-workflow/)** を参照。
 
 利用者の典型的な導入手順:
-1. `gh skill install mrtry-lab/skills agile-setup-project --agent claude-code --scope user`
-2. `/agile-setup-project` を実行 (内部で `/agile-update-skills` に委譲して残り 11 個と docs/agile-workflow/ を fetch)
+1. `/plugin marketplace add mrtry-lab/skills`
+2. `/plugin install agile@mrtry-lab` (11 skill と概念ドキュメントが一度に入る)
+3. `/agile:setup-project` を実行 (GitHub Project の用意と設定ファイル生成)
+
+更新は `/plugin update agile`。利用者リポジトリ側に写しを置く `docs/agile-workflow/` だけ `plugins/agile/scripts/fetch-docs.sh` が担う。
 
 ---
 
 ## 関連ドキュメント
 
-- `docs/agile-workflow/README.md` — agile-* 全体像
-- `docs/agile-workflow/operations.md` — Status フロー / 用語マッピング
-- `docs/agile-workflow/concepts/` — 各種概念の深掘り (Cynefin / Three Amigos / Outcome Done / Strategy 等)
-- `skills/agile-update-skills/SKILL.md` — skill 群と docs の一括更新フロー
+- `plugins/agile/references/agile-workflow/README.md` — agile ワークフロー全体像
+- `plugins/agile/references/agile-workflow/operations.md` — Status フロー / 用語マッピング
+- `plugins/agile/references/agile-workflow/concepts/` — 各種概念の深掘り (Cynefin / Three Amigos / Outcome Done / Strategy 等)

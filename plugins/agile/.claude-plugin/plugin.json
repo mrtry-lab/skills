@@ -1,0 +1,8 @@
+{
+  "name": "agile",
+  "version": "0.1.0",
+  "description": "Vision から Epic / Story / Implementation Plan / Task / PR / Sprint Review まで、GitHub Projects (v2) 上のアジャイル運用を一貫して回す 11 スキル。Cynefin によるドメイン分類、Three Amigos による多視点リファインメント、Outcome Done による受け入れ判定を組み込む。",
+  "author": {
+    "name": "mrtry-lab"
+  }
+}
