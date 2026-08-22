@@ -92,6 +92,18 @@ skill 側の正しい組み立て:
 
 新しい plugin を立てるのは、**独立した運用体系** を持つとき (専用の設定ファイル、専用の概念ドキュメント、他と混ぜると認知が混ざる語彙) に限る。skill が 1 つ増えるたびに plugin を作らない。
 
+### 他 plugin の skill を呼ぶなら `dependencies` に書く
+
+plugin.json は `dependencies` を取る。文字列 (`"general"`) か `{"name": "general", "version": "~0.1.0"}` の配列で書く。**有効化すると依存先も連鎖して有効になり、依存されている plugin は先に無効化できない。**
+
+```json
+{ "name": "workflow", "dependencies": ["general"] }
+```
+
+`${CLAUDE_PLUGIN_ROOT}` は **自分の plugin ルートしか指さない**。依存を宣言しても他 plugin のファイルパスは解決できないので、**共有できるのは skill / agent の呼び出しだけ** である (`Skill(general:deep-interrogation)` のように名前で呼ぶ)。資料やスクリプトを共有したいなら、同じ plugin に入れるか、実体を両方に置く。
+
+実例は `plugins/workflow` (`/workflow:coding` が要件を掘る段で `/general:deep-interrogation` を呼び、レビューの段で同じ plugin の `/workflow:review` を呼ぶ)。`verify-findings.py` は両 plugin が持っているが、**契約が違うので共有ではなく派生** である (散文向けと差分向けで照合の単位が違う)。
+
 plugin が内部でだけ使う skill は `user-invocable: false` を付ける。
 
 ### 「毎回 X する」は skill ではなく hook にする
@@ -188,6 +200,21 @@ agile 運用ワークフロー専用の 11 skill が `plugins/agile/skills/` に
 3. `/agile:setup-project` を実行 (GitHub Project の用意と設定ファイル生成)
 
 更新は `/plugin update agile`。利用者リポジトリ側に写しを置く `docs/agile-workflow/` だけ `plugins/agile/scripts/fetch-docs.sh` が担う。
+
+---
+
+## workflow プラグインについて
+
+`/workflow:review` と `/workflow:coding` の 2 skill、`workflow:review-supervisor` agent。**複数モデルで開発を回す作業体制** を持つ。`general` に依存し、外部 CLI (`codex` / `agy`) にも依存する。
+
+2 つの skill は **入れ子** になっている。`review` が「3 体を当てて裁定まで返す」で内側に完結し、`coding` がその外側に「要件を掘る → タスクへ割る → 実装 → `review` → 差し戻し」のループを持つ。**`coding` はレビューの中身を持たない** — 二重に持つと必ず片方だけ直してズレるので、Step 7 で `Skill(workflow:review)` に丸ごと委ねている。共有する資料 (`references/roles.md` `references/delegation.md`) と契約 (`schemas/` `scripts/verify-findings.py`) は plugin 直下に 1 箇所だけ置く。
+
+設計の中心は 2 つある。skill を書き足すとき、この 2 つを壊さないこと。
+
+1. **役をモデルの「意見」で増やさず、能力の非対称で割る。** Bash を持つ体だけが実行検証を、リポジトリを読める体だけが静的レビューを、差分だけ見る体が接地レビューを担う。3 体に同じ指示を出すと、**一番弱い体に渡せるものが全体の天井になる**
+2. **形の門と実在の門を分ける。** `--output-schema` / `--json-schema` は構文しか見ないので、引用の実在は `scripts/verify-findings.py` が別に検査する。前段が効かなくても後段が落とすので、**schema が効くことを前提にした設計にしない**
+
+モデル ID はどちらの SKILL.md 本文にも書かず、`references/delegation.md` の差分表 (確認日つき) から引く。同一ベンダー・同一世代の別モデルで検出箇所が数倍違った実測があり、本文に埋めると次の世代で古い処方が固定される。
 
 ---
 

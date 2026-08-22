@@ -10,6 +10,7 @@ Claude Code 用のスキル集。すべて plugin として配る。skill は `/
 - **`agile`** — **GitHub Project (v2) をベースにしたプロダクト開発ワークフロー** 専用の 11 skill。Epic → Story → Implementation Plan / Task → PR の 4 層 Issue 階層、GitHub Projects のステータス管理 / Backlog・Sprint・Overview ビュー / Workflows 連動、テンプレ強制構造、Issue Type による分類など、Project 機能をフル活用した運用を担う。詳細・前提条件・セットアップは **[plugins/agile/references/agile-workflow/](plugins/agile/references/agile-workflow/)** を参照
 - **`general`** — 特定のワークフローに縛られない汎用スキル。Issue / PR の軽量作成、Agent Skill と subagent 定義の生成、結論を出す前に理解を掘り切る思考規範
 - **`antigravity`** — Antigravity CLI (`agy`) へのタスク委譲
+- **`workflow`** — 複数モデルで開発を回す作業体制。能力の違う 3 体 (Claude / GPT / Gemini) による多視点レビュー (`/workflow:review`) と、その外側に実装と差し戻しのループを持つ開発フロー (`/workflow:coding`)
 
 `/general:create-issue` と `/agile:create-issue` は名前が似ているが別物で、**テンプレを同梱するかどうか** と **チケットの状態を動かすかどうか** が違う。`/general:create-issue` はリポジトリの `.github/ISSUE_TEMPLATE/` があれば使い、無ければ素の構造で本文を書く。Issue Type も GitHub Projects の Status も親子リンクも触らない。`/agile:create-issue` は Epic / Story / Implementation Plan / Task の 4 テンプレを同梱し、Issue Type を強制した上で Status 設定・iteration セット・sub-issue リンクまで行う。PR 側も同じ関係にある。
 
@@ -51,6 +52,16 @@ Claude Code 用のスキル集。すべて plugin として配る。skill は `/
 | [/general:skill-judge](plugins/general/skills/skill-judge/) | Agent Skill の設計品質を公式仕様とベストプラクティスに照らして多次元スコアリングする。`/general:create-skill` が Grade A 判定に使う（外部由来: [softaworks/agent-toolkit](https://github.com/softaworks/agent-toolkit)） |
 | [/general:deep-interrogation](plugins/general/skills/deep-interrogation/) | 結論を出す前に理解を掘り切る思考規範。対象をツリーに展開し Why so? / Why not so? を繰り返して症状から病因まで下げ、深さ / 広さ / 構造 / 時間の 4 視点で掘り残しを検査する |
 
+### workflow — 複数モデルの作業体制
+
+`general` に依存する（要件を掘る段で `/general:deep-interrogation` を呼ぶ）。外部 CLI (`codex` / `agy`) にも依存し、**欠けていれば縮退せずに止まる**。
+
+| skill / agent | 役割 |
+|---|---|
+| [/workflow:review](plugins/workflow/skills/review/) | 能力の違う 3 体 (Claude が実行検証 / GPT が静的レビュー / Gemini が接地レビュー) を並列に当て、所見を JSON 契約で受け取り、引用が差分に実在するかを機械検証してから裁定 (`review-verdict-v1`) まで返す。**単体でも呼べる**。差分は書き換えない |
+| [/workflow:coding](plugins/workflow/skills/coding/) | 要件を掘り切ってタスクへ割り、実装 (GPT) → `/workflow:review` → 差し戻しを最大 3 巡回す。**レビューの中身は持たず `review` に委ねる** |
+| [workflow:review-supervisor](plugins/workflow/agents/review-supervisor.md) | レビュー監督の subagent。3 体の所見を採る / 却下する / 人間へ上げるに振り分ける。差分を自分で評価せず、新しい所見も足さない |
+
 ---
 
 ## 同梱プラグイン
@@ -67,6 +78,7 @@ skill は plugin 単位で配る。plugin は `/plugin marketplace add` で登�
 | [agile](plugins/agile/) | GitHub Projects (v2) 上のアジャイル運用を回す 11 skill。`/agile:craft-vision` から `/agile:sprint-review` まで。全 skill が `references/agile-workflow/`（概念定義・Status フロー）と `scripts/`（Status 更新・iteration 操作の共通シェル）を共有する |
 | [general](plugins/general/) | 特定のワークフローに縛られない 6 skill。`/general:create-issue` `/general:create-pull-request` `/general:create-skill` `/general:create-agent` `/general:deep-interrogation`。skill と agent の生成は共通の `references/model-optimization.md`（Claude / GPT / Gemini の三層モデルと差分表）に沿う |
 | [antigravity](plugins/antigravity/) | Claude Code から Google Antigravity CLI (`agy`) にタスクを委譲する。agent 定義の受け渡し、会話の再開、バックグラウンドジョブの回収に対応 |
+| [workflow](plugins/workflow/) | 複数モデルで開発を回す作業体制。`/workflow:review` `/workflow:coding` と `workflow:review-supervisor` agent。役をモデルの「意見」で増やさず **能力の非対称で割る**（Bash を持つ体が実行検証、リポジトリを読める体が静的レビュー、差分だけ見る体が接地レビュー）。所見と裁定は JSON 契約で受け取り `scripts/verify-findings.py` が引用の実在を検査する。`general` に依存する |
 
 ---
 

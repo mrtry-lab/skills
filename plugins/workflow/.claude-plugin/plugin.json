@@ -1,0 +1,9 @@
+{
+  "name": "workflow",
+  "version": "0.1.0",
+  "description": "複数モデルで開発を回す作業体制。要件を deep-interrogation で掘り切ってからタスクへ割り、各タスクを実装役 (GPT) が書き、能力の異なる 3 体 (Claude / GPT / Gemini) が独立にレビューし、レビュー監督が裁定して差し戻す。最大 3 巡で収束しなければ人間へ上げる。",
+  "author": {
+    "name": "mrtry-lab"
+  },
+  "dependencies": ["general"]
+}

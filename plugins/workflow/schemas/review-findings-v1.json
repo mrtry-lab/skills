@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "workflow/review-findings-v1",
+  "description": "レビュアー 1 体が返す所見。envelope 1 個で完全に構成する。所見ゼロは空ではなく findings: [] を持つ envelope で返す。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "target_sha256", "findings"],
+  "properties": {
+    "schema": {
+      "enum": ["workflow/review-findings-v1"]
+    },
+    "target_sha256": {
+      "type": "string",
+      "description": "こちらが渡した値をそのまま返す。計算しない。"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "evidence", "repro", "reason"],
+        "properties": {
+          "kind": {
+            "enum": ["BROKEN", "INCORRECT", "SPEC_DEVIATION", "INCONSISTENT"]
+          },
+          "evidence": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "検査対象の文言をそのまま。要約しない。連続した一箇所を引く。BROKEN 以外は 1 件以上。"
+          },
+          "repro": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["command", "exit_code", "output"],
+            "properties": {
+              "command": { "type": "string" },
+              "exit_code": { "type": "integer" },
+              "output": { "type": "string" }
+            },
+            "description": "実際に走らせた再現手順。BROKEN では必須、それ以外では null。"
+          },
+          "reason": {
+            "type": "string",
+            "description": "1〜2 文。日本語で書く。"
+          }
+        }
+      }
+    }
+  }
+}
