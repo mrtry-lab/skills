@@ -57,6 +57,9 @@ LIMIT_BYTES = 128 * 1024
 LIMIT_FINDINGS = 20
 LIMIT_EVIDENCE = 8
 LIMIT_QUOTE = 500
+# 切り詰めた引用に付ける印。**照合は切り詰めた前半に対して行う**ので、この印が
+# 付いていても実在検証は緩まない。裁定側は「元の引用が長かった」ことをここで知る
+TRUNCATED_MARK = "…[切り詰め]"
 LIMIT_REASON = 1000
 LIMIT_OUTPUT = 4000
 # 再現コマンドは **一時 repo のセットアップから含めた 1 行** を求めるので、
@@ -343,11 +346,18 @@ def parse_findings(text: str) -> dict:
                 f"{at}.evidence が空です ({f['kind']} には 1 件以上必要)。",
                 "引用の無い所見は実在を確かめられないので受け入れない。",
             )
-        for q in f["evidence"]:
+        for i, q in enumerate(f["evidence"]):
             if not isinstance(q, str):
                 raise Violation(f"{at}.evidence の要素は文字列です。")
-            if not 0 < len(q) <= LIMIT_QUOTE:
-                raise Violation(f"{at}.evidence の引用が長すぎるか空です。")
+            if not q:
+                raise Violation(f"{at}.evidence の引用が空です。")
+            if len(q) > LIMIT_QUOTE:
+                # **長すぎる引用は捏造ではない。** 落とすと所見ごと失われ、実測では
+                # 中身が有効で再現もした所見が消えかけた（同じ体が 2 回続けて超過し、
+                # 呼び出し元が手で 1 件削って通すという契約外の操作をした）。
+                # ここで機械的に切り詰め、切り詰めたことを本文に残す。**照合は
+                # 切り詰めた前半に対して行う** ので、実在検証は緩まない。
+                f["evidence"][i] = q[:LIMIT_QUOTE - len(TRUNCATED_MARK)] + TRUNCATED_MARK
         if not 0 < len(f["reason"]) <= LIMIT_REASON:
             raise Violation(f"{at}.reason が長すぎるか空です。")
 
@@ -393,6 +403,8 @@ def parse_verdict(text: str) -> dict:
             "schema": str,
             "round": int,
             "target_sha256": str,
+            "acceptance_sha256": str,
+            "acceptance_passed": bool,
             "converged": bool,
             "accepted": list,
             "rejected": list,
@@ -446,6 +458,9 @@ def check_findings(path: str, target_path: str) -> int:
     missing, weak, ok = [], [], []
     for i, f in enumerate(env["findings"]):
         for q in f["evidence"]:
+            # **切り詰めた引用は、切り詰めた前半で照合する。** 印まで含めて照合すると
+            # 必ず落ちるので外す。前半は原文のままなので、実在検証は緩まない
+            q = q[:-len(TRUNCATED_MARK)] if q.endswith(TRUNCATED_MARK) else q
             hit = locate(q, lines, nums)
             if hit is None:
                 missing.append((f"findings[{i}]", q))
@@ -554,13 +569,18 @@ def check_verdict(verdict_path: str, target_path: str, pairs: list[str]) -> int:
             print("**すべての所見を accepted / rejected / escalate のどれかに振り分ける。**")
             failed = True
 
-    should = not verdict["accepted"] and not verdict["escalate"]
+    # **収束は「所見が空」だけでは決まらない。** 受け入れ条件が未達なら収束ではない。
+    # 実測: 呼び出し元がレビュアーへ「既知なので再報告不要」と書いた巡で、未達の AC が
+    # 所見に上がらず 3 体ともゼロ件になり、**偽の収束信号**が出た。監督が意味的に正しい
+    # false を返したのに、この検査が形だけで潰して true を強制した。
+    review_clear = not verdict["accepted"] and not verdict["escalate"]
+    should = review_clear and verdict["acceptance_passed"]
     if verdict["converged"] != should:
         print(
             f"converged が {verdict['converged']} ですが、accepted {len(verdict['accepted'])} 件 / "
-            f"escalate {len(verdict['escalate'])} 件です。"
+            f"escalate {len(verdict['escalate'])} 件 / acceptance_passed {verdict['acceptance_passed']} です。"
         )
-        print("converged は accepted と escalate がどちらも空のときだけ true。")
+        print("converged は accepted と escalate がどちらも空で、かつ acceptance_passed が true のときだけ true。")
         failed = True
 
     if not failed:

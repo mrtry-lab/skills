@@ -4,10 +4,22 @@
   "description": "レビュー監督が返す裁定。3 体の所見を採る / 却下する / 人間へ上げる、に振り分ける。新しい所見を足さない。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "round", "target_sha256", "converged", "accepted", "rejected", "escalate"],
+  "required": [
+    "schema",
+    "round",
+    "target_sha256",
+    "acceptance_sha256",
+    "acceptance_passed",
+    "converged",
+    "accepted",
+    "rejected",
+    "escalate"
+  ],
   "properties": {
     "schema": {
-      "enum": ["workflow/review-verdict-v1"]
+      "enum": [
+        "workflow/review-verdict-v1"
+      ]
     },
     "round": {
       "type": "integer",
@@ -17,21 +29,49 @@
       "type": "string",
       "description": "3 体に渡したのと同じ値をそのまま返す。"
     },
+    "acceptance_sha256": {
+      "type": "string",
+      "description": "判断基準（受け入れ条件）の sha256。こちらが渡した値をそのまま返す。受け入れ条件が改訂されたら値が変わるので、旧条件で作った所見を機械的に区別できる。判断基準が渡されていないときは空文字。"
+    },
+    "acceptance_passed": {
+      "type": "boolean",
+      "description": "**呼び出し元が渡す事実。** 必須の受け入れ条件がすべて満たされているか。所見がゼロでもこれが false なら収束ではない。判断基準が渡されていないときは true とみなす。"
+    },
     "converged": {
       "type": "boolean",
-      "description": "accepted と escalate がどちらも空のときだけ true。"
+      "description": "**accepted と escalate がどちらも空で、かつ acceptance_passed が true のときだけ true。** 所見がゼロでも受け入れ条件に未達なら収束ではない。"
     },
     "accepted": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["reviewer", "index", "instruction", "must_verify"],
+        "required": [
+          "reviewer",
+          "index",
+          "instruction",
+          "must_verify"
+        ],
         "properties": {
-          "reviewer": { "enum": ["static", "grounding", "execution"] },
-          "index": { "type": "integer", "description": "その体の findings 配列での位置。0 始まり。" },
-          "instruction": { "type": "string", "description": "実装役に渡す修正指示。所見の再掲ではなく、何をどう直すか。" },
-          "must_verify": { "type": "string", "description": "直ったことを次の巡で確かめる方法。実行できるコマンドか、差分で確認できる条件。" }
+          "reviewer": {
+            "enum": [
+              "static",
+              "grounding",
+              "execution"
+            ]
+          },
+          "index": {
+            "type": "integer",
+            "description": "その体の findings 配列での位置。0 始まり。"
+          },
+          "instruction": {
+            "type": "string",
+            "description": "実装役に渡す修正指示。所見の再掲ではなく、何をどう直すか。"
+          },
+          "must_verify": {
+            "type": "string",
+            "description": "直ったことを次の巡で確かめる方法。実行できるコマンドか、差分で確認できる条件。"
+          }
         }
       }
     },
@@ -40,11 +80,26 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["reviewer", "index", "reason"],
+        "required": [
+          "reviewer",
+          "index",
+          "reason"
+        ],
         "properties": {
-          "reviewer": { "enum": ["static", "grounding", "execution"] },
-          "index": { "type": "integer" },
-          "reason": { "type": "string", "description": "却下する側が立証する。引用か再現結果を示す。" }
+          "reviewer": {
+            "enum": [
+              "static",
+              "grounding",
+              "execution"
+            ]
+          },
+          "index": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "description": "却下する側が立証する。引用か再現結果を示す。"
+          }
         }
       }
     },
@@ -53,11 +108,26 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["reviewer", "index", "reason"],
+        "required": [
+          "reviewer",
+          "index",
+          "reason"
+        ],
         "properties": {
-          "reviewer": { "enum": ["static", "grounding", "execution"] },
-          "index": { "type": "integer" },
-          "reason": { "type": "string", "description": "裁定できない理由。人間の判断が要る点を具体的に書く。" }
+          "reviewer": {
+            "enum": [
+              "static",
+              "grounding",
+              "execution"
+            ]
+          },
+          "index": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "description": "裁定できない理由。人間の判断が要る点を具体的に書く。"
+          }
         }
       }
     }

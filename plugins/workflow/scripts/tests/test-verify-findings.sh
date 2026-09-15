@@ -242,7 +242,7 @@ EOF
 PAIRS=(static="$TMP/f-static.json" grounding="$TMP/f-grounding.json")
 
 w v-ok.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","converged":false,
+{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":false,
  "accepted":[{"reviewer":"static","index":0,"instruction":"NaN を弾く","must_verify":"npm test -- cart"}],
  "rejected":[{"reviewer":"static","index":1,"reason":"既存の push と同じ形で整合している"}],
  "escalate":[{"reviewer":"grounding","index":0,"reason":"clear() が受け入れ条件に無く、要否が判断できない"}]}
@@ -250,7 +250,7 @@ EOF
 raw "裁定が整合" 0 --verdict "$TMP/v-ok.json" "$TARGET" "${PAIRS[@]}"
 
 w v-converged.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":2,"target_sha256":"$SHA","converged":true,
+{"schema":"workflow/review-verdict-v1","round":2,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":true,
  "accepted":[],
  "rejected":[{"reviewer":"static","index":0,"reason":"x"},
              {"reviewer":"static","index":1,"reason":"y"},
@@ -260,7 +260,7 @@ EOF
 raw "収束 (全件却下)" 0 --verdict "$TMP/v-converged.json" "$TARGET" "${PAIRS[@]}"
 
 w v-badconv.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","converged":true,
+{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":true,
  "accepted":[{"reviewer":"static","index":0,"instruction":"直す","must_verify":"npm test"}],
  "rejected":[{"reviewer":"static","index":1,"reason":"y"},
              {"reviewer":"grounding","index":0,"reason":"z"}],
@@ -268,22 +268,57 @@ w v-badconv.json <<EOF
 EOF
 raw "converged が accepted と矛盾" 1 --verdict "$TMP/v-badconv.json" "$TARGET" "${PAIRS[@]}"
 
+# **所見がゼロでも、受け入れ条件に未達なら収束ではない。** 実測で、レビュアーへ
+# 「既知なので再報告不要」と書いた巡に未達の AC が所見へ上がらず 3 体ともゼロ件になり、
+# 偽の収束信号が出た。当時の検査は形だけで converged: true を強制していた
+w v-acfail-true.json <<EOF
+{"schema":"workflow/review-verdict-v1","round":3,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":false,"converged":true,
+ "accepted":[],
+ "rejected":[{"reviewer":"static","index":0,"reason":"x"},
+             {"reviewer":"static","index":1,"reason":"y"},
+             {"reviewer":"grounding","index":0,"reason":"z"}],
+ "escalate":[]}
+EOF
+raw "AC 未達なのに converged=true" 1 --verdict "$TMP/v-acfail-true.json" "$TARGET" "${PAIRS[@]}"
+
+w v-acfail-false.json <<EOF
+{"schema":"workflow/review-verdict-v1","round":3,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":false,"converged":false,
+ "accepted":[],
+ "rejected":[{"reviewer":"static","index":0,"reason":"x"},
+             {"reviewer":"static","index":1,"reason":"y"},
+             {"reviewer":"grounding","index":0,"reason":"z"}],
+ "escalate":[]}
+EOF
+raw "AC 未達で converged=false は整合" 0 --verdict "$TMP/v-acfail-false.json" "$TARGET" "${PAIRS[@]}"
+
+# **上限を超えた引用は落とさず、機械的に切り詰めて照合する。** 実測で、同じ体が 2 回
+# 続けて超過したときに呼び出し元が引用を 1 件手で削って通すという契約外の操作をした。
+# 長すぎる引用は捏造ではないので、所見ごと失う理由がない
+LONGLINE="$(python3 -c "print('あ' * 700)")"
+printf 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n+%s\n' "$LONGLINE" > "$TMP/long.diff"
+LONGSHA="$(python3 "$SCRIPT" --hash "$TMP/long.diff")"
+w f-longquote.json <<EOF
+{"schema":"workflow/review-findings-v1","target_sha256":"$LONGSHA","findings":[
+ {"kind":"INCORRECT","evidence":["+$LONGLINE"],"repro":null,"reason":"上限を超えた引用"}]}
+EOF
+raw "引用が上限超えでも切り詰めて通る" 0 "$TMP/f-longquote.json" "$TMP/long.diff"
+
 w v-oob.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","converged":false,
+{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":false,
  "accepted":[{"reviewer":"static","index":7,"instruction":"直す","must_verify":"npm test"}],
  "rejected":[],"escalate":[]}
 EOF
 raw "存在しない所見を指す" 1 --verdict "$TMP/v-oob.json" "$TARGET" "${PAIRS[@]}"
 
 w v-unhandled.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","converged":false,
+{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":false,
  "accepted":[{"reviewer":"static","index":0,"instruction":"直す","must_verify":"npm test"}],
  "rejected":[],"escalate":[]}
 EOF
 raw "裁定されていない所見が残る" 1 --verdict "$TMP/v-unhandled.json" "$TARGET" "${PAIRS[@]}"
 
 w v-dup.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","converged":false,
+{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":false,
  "accepted":[{"reviewer":"static","index":0,"instruction":"直す","must_verify":"npm test"}],
  "rejected":[{"reviewer":"static","index":0,"reason":"x"},
              {"reviewer":"static","index":1,"reason":"y"},
@@ -293,7 +328,7 @@ EOF
 raw "同じ所見を採用と却下の両方で指す" 1 --verdict "$TMP/v-dup.json" "$TARGET" "${PAIRS[@]}"
 
 w v-empty-field.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","converged":false,
+{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":false,
  "accepted":[{"reviewer":"static","index":0,"instruction":"直す","must_verify":"  "}],
  "rejected":[{"reviewer":"static","index":1,"reason":"y"},
              {"reviewer":"grounding","index":0,"reason":"z"}],
@@ -302,7 +337,7 @@ EOF
 raw "must_verify が空白だけ" 1 --verdict "$TMP/v-empty-field.json" "$TARGET" "${PAIRS[@]}"
 
 w v-badrole.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","converged":false,
+{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":false,
  "accepted":[{"reviewer":"reviewer-4","index":0,"instruction":"直す","must_verify":"npm test"}],
  "rejected":[],"escalate":[]}
 EOF
@@ -570,7 +605,7 @@ raw "裁定の sha が対象と違う" 1 --verdict "$TMP/v-badsha.json" "$TARGET
 # 未裁定チェックと独立に効かせるための形。数を欠けさせると、
 # 未裁定チェックのほうで落ちてしまい reviewer 検査の退行を検出できない。
 w v-unpassed-role.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","converged":true,
+{"schema":"workflow/review-verdict-v1","round":1,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":true,
  "accepted":[],
  "rejected":[{"reviewer":"static","index":0,"reason":"x"},
              {"reviewer":"static","index":1,"reason":"y"},
@@ -581,7 +616,7 @@ EOF
 raw "渡していない reviewer を余分に指す裁定" 1 --verdict "$TMP/v-unpassed-role.json" "$TARGET" "${PAIRS[@]}"
 
 w v-boolround.json <<EOF
-{"schema":"workflow/review-verdict-v1","round":true,"target_sha256":"$SHA","converged":true,
+{"schema":"workflow/review-verdict-v1","round":true,"target_sha256":"$SHA","acceptance_sha256":"ACC","acceptance_passed":true,"converged":true,
  "accepted":[],
  "rejected":[{"reviewer":"static","index":0,"reason":"x"},
              {"reviewer":"static","index":1,"reason":"y"},

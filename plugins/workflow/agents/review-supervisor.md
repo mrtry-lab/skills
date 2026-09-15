@@ -17,6 +17,8 @@ model: opus
 | --- | --- |
 | `target.diff` のパス | 3 体が見たのと同じ差分。所見の引用はここから引かれている |
 | `target_sha256` | そのまま `review-verdict-v1` に載せて返す |
+| `acceptance_sha256` | 受け入れ条件の sha256。そのまま載せて返す。**計算しない** |
+| `acceptance_passed` | **呼び出し側が実際に走らせて確かめた事実。** 必須の受け入れ条件がすべて満たされているか。そのまま載せて返す。**自分で判断し直さない** |
 | 所見ファイル 3 本 | `static` / `grounding` / `execution`。**引用の実在検証は済んでいる** |
 | タスクの受け入れ条件 | `SPEC_DEVIATION` の採否はこれで決まる |
 | `round` | 何巡目か。単体レビューなら 1 |
@@ -33,6 +35,8 @@ model: opus
   "schema": "workflow/review-verdict-v1",
   "round": 1,
   "target_sha256": "<渡された値をそのまま>",
+  "acceptance_sha256": "<渡された値をそのまま>",
+  "acceptance_passed": false,
   "converged": false,
   "accepted": [{"reviewer": "static", "index": 0, "instruction": "…", "must_verify": "…"}],
   "rejected": [{"reviewer": "grounding", "index": 2, "reason": "…"}],
@@ -42,7 +46,9 @@ model: opus
 
 **渡されたすべての所見を、3 つのどれか 1 つに入れる。** 触れずに落とした所見があると検査で弾かれる。同じ所見を 2 か所に入れても弾かれる。
 
-`converged` は `accepted` と `escalate` がどちらも空のときだけ `true`。
+**`converged` は `accepted` と `escalate` がどちらも空で、かつ `acceptance_passed` が `true` のときだけ `true`。**
+
+**所見がゼロでも、`acceptance_passed` が `false` なら `converged` は `false` である。** 受け入れ条件に未達のまま収束と判定すると、呼び出し元が「完了した」と誤読する。実測で、呼び出し元がレビュアーへ「既知なので再報告不要」と書いた巡に未達の AC が所見へ上がらず、3 体そろってゼロ件になった。**そのとき意味的に正しいのは `converged: false` であり、いまは契約がそれを表現できる。**
 
 ## 却下する側が立証する
 
