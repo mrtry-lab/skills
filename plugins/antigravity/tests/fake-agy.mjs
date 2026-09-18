@@ -6,9 +6,9 @@
  * up-to-date build, an older build missing flags, an unauthenticated install,
  * or a long-running process that has to be cancelled.
  *
- *   FAKE_AGY_VERSION    version string reported by --version   (default 1.2.3)
+ *   FAKE_AGY_VERSION    version string reported by --version   (default 1.2.6)
  *   FAKE_AGY_FLAGS      comma-separated flags advertised by --help
- *   FAKE_AGY_MODE       ok | unauth | fail | slow              (default ok)
+ *   FAKE_AGY_MODE       ok | unauth | fail | apierror | slow   (default ok)
  *   FAKE_AGY_AGENTS     comma-separated names listed by `agy agents`
  *   FAKE_AGY_AGENT_DIRS comma-separated dirs scanned for agent definitions
  *   FAKE_AGY_RESPONSE   response text in the JSON payload
@@ -44,7 +44,7 @@ function flags() {
 }
 
 if (argv.includes('--version')) {
-  process.stdout.write(`agy ${process.env.FAKE_AGY_VERSION || '1.2.3'}\n`);
+  process.stdout.write(`agy ${process.env.FAKE_AGY_VERSION || '1.2.6'}\n`);
   process.exit(0);
 }
 
@@ -86,6 +86,17 @@ if (mode === 'unauth') {
 
 if (mode === 'fail') {
   process.stderr.write('error: something went wrong\n');
+  process.exit(3);
+}
+
+// agy 1.2.6 reports agent and model API failures as a structured stderr line
+// before exiting 3. FAKE_AGY_ERROR overrides the payload so a test can play
+// any canonical status it needs.
+if (mode === 'apierror') {
+  const payload =
+    process.env.FAKE_AGY_ERROR ||
+    JSON.stringify({ status: 'RESOURCE_EXHAUSTED', code: 429, retryable: true, error_id: 'e-1' });
+  process.stderr.write(`AGY_ERROR: ${payload}\n`);
   process.exit(3);
 }
 

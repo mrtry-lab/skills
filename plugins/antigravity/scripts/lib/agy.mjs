@@ -24,6 +24,24 @@ const UNAUTHENTICATED_PATTERN =
   /authentication required|not authenticated|unauthenticated|please (sign|log) in|no credentials/i;
 
 /**
+ * agy 1.2.6 prints a structured failure line on stderr before exiting with
+ * code 3: `AGY_ERROR: {"status":...,"code":...,"retryable":...,"error_id":...}`.
+ * Older builds exited 1 with prose only, so this is best-effort: a miss just
+ * leaves the raw stderr as the diagnosis.
+ */
+export function parseAgyError(stderr) {
+  const line = (stderr || '').split('\n').find((candidate) => candidate.includes('AGY_ERROR:'));
+  if (!line) return null;
+  const start = line.indexOf('{', line.indexOf('AGY_ERROR:'));
+  if (start === -1) return null;
+  try {
+    return JSON.parse(line.slice(start));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Build the argv for one headless run.
  *
  * `capabilities.flags` gates every optional flag, so an older binary simply
@@ -75,8 +93,14 @@ export function buildArgv(spec, capabilities) {
     warnings.push('Nothing to resume for this workspace; started a fresh conversation.');
   }
 
+  // agy 1.2.6 changed the headless default from five minutes to unlimited, so
+  // an omitted timeout now means "wait forever" rather than "wait five
+  // minutes". The companion always supplies one; a direct caller that does not
+  // gets told what it just signed up for.
   if (spec.timeout && supports('--print-timeout')) {
     argv.push('--print-timeout', spec.timeout);
+  } else if (!spec.timeout && supports('--print-timeout')) {
+    warnings.push('No timeout was set; agy 1.2.6 and later run headless prompts without a limit.');
   }
 
   if (spec.sandbox && supports('--sandbox')) argv.push('--sandbox');
@@ -131,12 +155,13 @@ export function parseOutput(stdout) {
   return { raw: null, response: text };
 }
 
-/** agy 1.1.11 reports `SUCCESS`, so status matching must not assume casing. */
+/** agy reports `SUCCESS` in upper case (1.1.11 through 1.2.6), so matching must ignore casing. */
 const FAILED_STATUS = /^(error|fail|cancel|abort|timeout)/i;
 
 export function normalizeResult({ raw, response }, { exitCode, stderr, warnings = [] }) {
   const usage = raw?.usage || null;
   const status = raw?.status ? String(raw.status) : null;
+  const structuredError = parseAgyError(stderr);
   return {
     ok: exitCode === 0 && !(status && FAILED_STATUS.test(status)),
     status: status || (exitCode === 0 ? 'completed' : 'error'),
@@ -152,7 +177,7 @@ export function normalizeResult({ raw, response }, { exitCode, stderr, warnings 
         }
       : null,
     structuredOutput: raw?.structured_output ?? null,
-    error: raw?.error || null,
+    error: raw?.error || structuredError || null,
     exitCode,
     stderr: (stderr || '').trim(),
     warnings,
@@ -168,6 +193,14 @@ function classifyFailure({ exitCode, stderr, spawnError }) {
   }
   if (spawnError) {
     return new AgyError('AGY_SPAWN_FAILED', spawnError.message, { cause: spawnError });
+  }
+  const structured = parseAgyError(stderr);
+  if (structured && /unauthenticated|permission_denied/i.test(String(structured.status || ''))) {
+    return new AgyError(
+      'AGY_UNAUTHENTICATED',
+      'Antigravity rejected the request as unauthenticated. Run `agy` once in an interactive terminal to sign in.',
+      { exitCode, stderr, structured },
+    );
   }
   if (UNAUTHENTICATED_PATTERN.test(stderr || '')) {
     return new AgyError(

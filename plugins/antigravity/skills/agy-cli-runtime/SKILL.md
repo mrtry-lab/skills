@@ -41,6 +41,8 @@ Primary helper:
 | `--yolo` | Adds `--dangerously-skip-permissions`. Only when the user explicitly asks |
 | `--timeout <duration>` | Overrides the run timeout (default 5m foreground, 30m background) |
 
+Those two defaults belong to the companion, not to `agy`. Since 1.2.6 a headless run without `--print-timeout` has no limit, so the companion always supplies one rather than relying on the CLI to stop.
+
 The companion probes `agy --help` and drops flags the installed build does not support, reporting each drop as a note in its output. A flag that does nothing is therefore visible to the user rather than silently ignored.
 
 After installing an `--agent-file` definition, the companion runs `agy agents` to confirm Antigravity resolves it. Workspace customizations are ignored in folders Antigravity does not trust, so an unverified agent produces a note telling the user to trust the folder or rerun with `--agent-scope global`. Do not retry the run yourself when that note appears — pass it through and let the user decide.
@@ -49,6 +51,7 @@ After installing an `--agent-file` definition, the companion runs `agy agents` t
 
 - Use exactly one `task` invocation per handoff.
 - Foreground runs are capped at five minutes so they finish inside the Bash timeout. Choose `--background` for anything longer.
+- A run that fails on an agent or model API error comes back with the CLI's structured reason (canonical status, HTTP code, whether it is retryable) instead of bare stderr. Pass it through; do not retry on the user's behalf.
 - `--background` returns a job ID. Do not poll it — the user collects it with `/antigravity:result`.
 
 ## Safety rules

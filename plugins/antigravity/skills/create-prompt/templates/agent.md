@@ -2,7 +2,7 @@
 
 Antigravity が `agy --agent <name>` で解決する定義。`{{ }}` を埋めて使う。
 
-**frontmatter に `name` と `description` 以外のキーを書かない。** 1 つでも余分なキーがあると定義全体が読み込まれず、`agy agents` の一覧から消える。既定の agent で黙って実行されるため、失敗に気付きにくい。agy 1.1.11 で実測済み。
+**frontmatter に `name` と `description` 以外のキーを書かない。** 1 つでも余分なキーがあると定義全体が読み込まれず、`agy agents` の一覧から消える。既定の agent で黙って実行されるため、失敗に気付きにくい。agy 1.1.11 で実測し、1.2.6 でも変わっていない。
 
 ---
 

@@ -1,6 +1,8 @@
 # 移譲の実行手順と差分表
 
-**確認日: 2026-08-21**（`codex-cli 0.148.0` / `agy 1.1.17`。`--help` に加えて **実際に走らせて確かめた**。下記「実測」参照）
+**確認日: `codex-cli 0.148.0` は 2026-08-21、`agy 1.2.6` は 2026-09-18**（`--help` に加えて **実際に走らせて確かめた**。下記「実測」参照）
+
+> `agy` を 1.1.17 から 1.2.6 へ上げた際、下の Gemini 節のうち 3 点が前の記述と食い違った（`--json-schema` の順序制約、exit code、`--print-timeout` の既定）。**codex 側は 0.148.0 のまま再確認していない。**
 
 SKILL.md 本文が持つのは「役は能力の非対称で割る」という要求だけである。それを **どのモデルで満たすか** は世代ごとに反転するので、ここに分離する。使う前に確認日を見ること。
 
@@ -69,20 +71,23 @@ codex exec \
 agy --output-format=json \
     --json-schema "${CLAUDE_PLUGIN_ROOT}/schemas/review-findings-v1.json" \
     --model=gemini-3.1-pro-low \
+    --print-timeout 10m \
+    --disable-slash-commands \
     --print "$(cat prompt.md)"
 ```
 
 - **`--print` は次の引数を値として取る。プロンプトは `--print` の直後に置き、他のフラグはその前に置く。** `agy --print --model X "prompt"` と書くと `--model` が `--print` の値として食われ、**プロンプトが渡らないうえモデル指定も効かず、既定モデルが応答する**。しかも一見それらしい返事が返るので気づきにくい。`--print="<prompt>" --model X` の形でもよい
-- **`--json-schema` は `--output-format` より後ろに置くと落ちる。** `--json-schema <path> --output-format json` の順だと `Error: --json-schema can only be used when --output-format is 'json' or 'stream-json'` になる。**`--output-format=json` を先に置く**（2026-08-21 実測）
-- **`agy` は失敗しても exit code 0 を返す。** 上のフラグ順序エラーも、クォータ切れ（`Individual quota reached`）も、**exit 0 で空の出力を残した**。`--output-format=json` にして `status` フィールドを見る（`ERROR` なら `error` に理由が入る）。**exit code だけで成否を判定しない**（2026-08-21 実測）
+- **`--json-schema` の順序制約は 1.2.6 で消えた。** 1.1.17 では `--json-schema <path> --output-format json` の順が `Error: --json-schema can only be used when --output-format is 'json' or 'stream-json'` で落ちたが、1.2.6 は同じ順で通る。残っているのは **`--output-format` の値が `json` / `stream-json` であること** だけで、書く順序は問わない（2026-09-18 実測）
+- **失敗しても exit 0、は 1.2.6 では成り立たない。** 未定義のフラグは exit 2、値の不正（スキーマファイルが読めない、`--output-format` が `text` のまま `--json-schema` を付けた）は exit 1 で落ちる（2026-09-18 実測）。agent や model API の失敗は stderr に `AGY_ERROR: {...}` を 1 行出して exit 3 になる（1.2.6 の changelog。**こちらは実測していない**）。**クォータ切れが今も exit 0 かは再測していない**
+- **それでも `status` を先に見る。** exit code の意味づけが版ごとに動いてきた以上、成否の判定を exit code に寄せる理由がない。`--output-format=json` の `status` が `SUCCESS` 以外なら `error` に理由が入る
 - **`--output-format=json` にすると、応答は agy の envelope に包まれる。** 取り出し先は 2 つあり、**`structured_output` を使う**（2026-08-22 実測）
-  - `response` — モデルの生テキスト。**`--json-schema` を付けるとコードフェンス付き**（` ```json … ``` `）で返り、末尾の形が `verify-findings.py` のフェンス剥がしと合わずに落ちた
+  - `response` — モデルの生テキスト。1.1.17 では `--json-schema` を付けるとコードフェンス付き（` ```json … ``` `）で返り、末尾の形が `verify-findings.py` のフェンス剥がしと合わずに落ちた。1.2.6 ではフェンスが外れた代わりに、**スキーマに無いキー（`toolAction` / `toolSummary`）が混ざって返った**（2026-09-18 実測）。どちらの版でも、ここを読むと契約から外れる
   - `structured_output` — **パース済みのオブジェクト**。`jq -c .structured_output` で取り出すとそのまま契約検査を通った
-- **`status` を先に見る。** `SUCCESS` 以外なら `error` に理由が入る。**exit code は当てにならない**（下記）
 - **`--add-dir` でファイルを読ませない。** headless 実行では permission が auto-deny される。**差分と受け入れ条件はプロンプトに inline する**
 - **モデル ID に effort が埋まっている**（`-high` / `-low`）。`--effort` との二重指定を避ける
 - **抑制ブロックを毎回貼る**（下記）
-- `--print-timeout` の既定は 5 分
+- **`--print-timeout` を必ず明示する。** 1.2.6 で headless の既定が 5 分から **0（無制限）** に変わった。省くと応答が返らないまま呼び出し側が待ち続ける
+- **差分を inline する役では `--disable-slash-commands` を付ける。** print モードは slash command と skill を展開する。差分の中の `/...` で始まる行が展開経路になりうる。組み込みの `/models` はそのままモデルへ渡ったが（2026-09-18 実測）、カスタム定義の展開は試していない
 
 ### 実行検証役・レビュー監督 — Claude (Agent ツール)
 
@@ -158,6 +163,25 @@ agy --output-format=json \
 | **実行検証役の所見** | 2 件（`BROKEN`）。引用 5/5 が実在。`repro` を再実行して **両方とも exit 1 で再現** |
 | **接地レビュー役** | **立たなかった**（クォータ切れ）。3 体のうち 1 体を欠いた状態で完走した |
 
+### agy 1.2.6 への追随（2026-09-18）
+
+CLI を 1.1.17 から 1.2.6 へ上げ、上の Gemini 節が今も成り立つかを 1 件ずつ叩き直した。モデル呼び出しを伴うのは最後の 2 行だけで、他はフラグ解析の段で返る。
+
+| 確かめたこと | 結果 |
+| --- | --- |
+| `--json-schema` を `--output-format` より前に置く | **通った。** 順序制約は消えている |
+| `--output-format text` のまま `--json-schema` を付ける | `Error: --json-schema can only be used when ...` / **exit 1** |
+| 未定義のフラグ（`--bogus-flag`） | `flags provided but not defined` / **exit 2** |
+| `--help` に載るフラグ | companion が使う 11 個はすべて実在。`--mode` は `accept-edits` / `plan` |
+| `--print-timeout` の既定 | **`0s`（無制限）**。1.1.17 の 5 分から変わった |
+| `~/.gemini/config/agents/` の定義 | `name` と `description` だけの定義は `agy agents` に出る。`model:` を 1 つ足しただけで一覧から消える（**1.1.11 の観測が 1.2.6 でも成り立つ**） |
+| `--json-schema` 付きの実走 | `structured_output` はスキーマどおり。`response` 側には `toolAction` / `toolSummary` が混ざった |
+| `-p '/models'` | 展開されず、文字列のままモデルへ渡った |
+| `--disable-slash-commands` / `--print-timeout 10m` の同時指定 | どちらもフラグ解析を通る。前者は値を取らない boolean |
+| `agy models` の一覧 | `gemini-3.1-pro-low` は残っている（`gemini-3.8-flash` 系と `claude-opus-4-6-thinking` が加わった） |
+
+**クォータ切れの exit code は測れていない。** 1.1.17 でそれを exit 0 と記録した根拠は、クォータが切れた巡で偶然観測できたことにある。再現させる手立てがないので、ここは未確認のまま残す。
+
 ### review 004（2026-08-22 / 対象は契約の実行系）
 
 レビュアーを総入れ替えして、`verify-findings.py` とその周辺 1034 行にかけた。
@@ -200,7 +224,7 @@ agy --output-format=json \
 
 - ❌ `-m` / `--model` を省いて既定に任せる — 何で走ったか分からない結果が残る
 - ❌ 実装役と静的レビュー役に同じモデルを使う — 自己採点になる
-- ❌ 外部 CLI の成否を exit code だけで判定する — **`agy` はフラグ誤りでもクォータ切れでも exit 0 を返し、空の出力を残す**（実測）
+- ❌ 外部 CLI の成否を exit code だけで判定する — **`agy` の exit code の意味づけは版をまたいで動いた**。1.1.17 はフラグ誤りでもクォータ切れでも exit 0 を返し、1.2.6 はフラグ誤りを exit 1 / 2 で落とす（実測）。`status` を見る
 - ❌ 移譲先の応答を、指定が効いた証拠として扱う — それらしい返事は指定が無視されていても返る。**実行条件は応答ではなくログで確認する**（codex は stderr 冒頭、agy はモデル名を尋ねる等）
 - ❌ 差分を要約して渡す — こちらの要約が移譲先の天井になる
 - ❌ 渡していないものを黙っている — 偽の天井が返る

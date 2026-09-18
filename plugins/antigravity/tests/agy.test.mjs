@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildArgv, normalizeResult, parseOutput, runTask } from '../scripts/lib/agy.mjs';
+import { buildArgv, normalizeResult, parseAgyError, parseOutput, runTask } from '../scripts/lib/agy.mjs';
 import { internals } from '../scripts/lib/capabilities.mjs';
 import { makeSandbox, fakeAgyPath } from './helpers.mjs';
 
@@ -157,6 +157,71 @@ test('runTask classifies an unauthenticated install', async (t) => {
   t.after(() => {
     if (previous === undefined) delete process.env.FAKE_AGY_MODE;
     else process.env.FAKE_AGY_MODE = previous;
+    sandbox.cleanup();
+  });
+
+  await assert.rejects(
+    () =>
+      runTask(spec({ cwd: sandbox.workspace }), {
+        capabilities: { installed: true, flags: ALL_FLAGS, binary: fakeAgyPath },
+      }),
+    (error) => error.code === 'AGY_UNAUTHENTICATED',
+  );
+});
+
+test('parseAgyError lifts the structured failure line agy 1.2.6 puts on stderr', () => {
+  const stderr = 'some warning\nAGY_ERROR: {"status":"UNAVAILABLE","code":503,"retryable":true}\n';
+  assert.deepEqual(parseAgyError(stderr), { status: 'UNAVAILABLE', code: 503, retryable: true });
+
+  assert.equal(parseAgyError('error: something went wrong'), null);
+  assert.equal(parseAgyError('AGY_ERROR: not json at all'), null);
+  assert.equal(parseAgyError(''), null);
+});
+
+test('normalizeResult keeps the structured failure when the payload has no error field', () => {
+  const result = normalizeResult(
+    { raw: null, response: '' },
+    { exitCode: 3, stderr: 'AGY_ERROR: {"status":"RESOURCE_EXHAUSTED","retryable":true}' },
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.error.status, 'RESOURCE_EXHAUSTED');
+});
+
+test('buildArgv warns when no timeout is set, since agy no longer caps headless runs', () => {
+  const { argv, warnings } = buildArgv(spec({ timeout: null }), { flags: ALL_FLAGS });
+  assert.ok(!argv.includes('--print-timeout'));
+  assert.ok(warnings.some((warning) => warning.includes('without a limit')));
+});
+
+test('runTask surfaces an API failure rather than rejecting, so the reason reaches the user', async (t) => {
+  const sandbox = makeSandbox('agy-apierror');
+  const previous = process.env.FAKE_AGY_MODE;
+  process.env.FAKE_AGY_MODE = 'apierror';
+  t.after(() => {
+    if (previous === undefined) delete process.env.FAKE_AGY_MODE;
+    else process.env.FAKE_AGY_MODE = previous;
+    sandbox.cleanup();
+  });
+
+  const result = await runTask(spec({ cwd: sandbox.workspace }), {
+    capabilities: { installed: true, flags: ALL_FLAGS, binary: fakeAgyPath },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.exitCode, 3);
+  assert.equal(result.error.status, 'RESOURCE_EXHAUSTED');
+});
+
+test('a structured UNAUTHENTICATED status is classified as a sign-in problem', async (t) => {
+  const sandbox = makeSandbox('agy-apierror-auth');
+  const previousMode = process.env.FAKE_AGY_MODE;
+  const previousError = process.env.FAKE_AGY_ERROR;
+  process.env.FAKE_AGY_MODE = 'apierror';
+  process.env.FAKE_AGY_ERROR = JSON.stringify({ status: 'UNAUTHENTICATED', code: 401 });
+  t.after(() => {
+    if (previousMode === undefined) delete process.env.FAKE_AGY_MODE;
+    else process.env.FAKE_AGY_MODE = previousMode;
+    if (previousError === undefined) delete process.env.FAKE_AGY_ERROR;
+    else process.env.FAKE_AGY_ERROR = previousError;
     sandbox.cleanup();
   });
 

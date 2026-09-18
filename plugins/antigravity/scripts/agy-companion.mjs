@@ -57,7 +57,12 @@ import {
 
 const COMPANION_PATH = fileURLToPath(import.meta.url);
 
-/** Foreground runs must finish inside Claude's Bash timeout; background runs need not. */
+/**
+ * Foreground runs must finish inside Claude's Bash timeout; background runs
+ * need not. These are the companion's own caps, not agy's: since 1.2.6 a
+ * headless run with no --print-timeout has no limit at all, so leaving the
+ * timeout unset would hang the Bash call rather than fall back to five minutes.
+ */
 const DEFAULT_FOREGROUND_TIMEOUT = '5m';
 const DEFAULT_BACKGROUND_TIMEOUT = '30m';
 

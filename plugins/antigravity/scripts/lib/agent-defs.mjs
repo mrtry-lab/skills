@@ -8,9 +8,10 @@
  *   workspace  <repo>/.agents/agents/        project-scoped, committable
  *   global     ~/.gemini/config/agents/      applies to every project
  *
- * Verified against agy 1.1.11. Workspace customizations are only picked up in
- * folders Antigravity trusts, so an install is always verified with
- * `agy agents` rather than assumed to have worked.
+ * Verified against agy 1.1.11 and re-checked on 1.2.6. Workspace
+ * customizations are only picked up in folders Antigravity trusts, so an
+ * install is always verified with `agy agents` rather than assumed to have
+ * worked.
  */
 
 import fs from 'node:fs';

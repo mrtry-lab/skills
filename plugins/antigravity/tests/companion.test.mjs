@@ -280,7 +280,7 @@ test('setup reports the binary and the flags it advertises', async () => {
     const { stdout } = await runCompanion(['setup', '--json', '--no-probe'], { sandbox });
     const report = JSON.parse(stdout);
     assert.equal(report.installed, true);
-    assert.match(report.version, /1\.2\.3/);
+    assert.match(report.version, /1\.2\.6/);
     assert.equal(report.flags['--output-format'], true);
     assert.deepEqual(report.missingCritical, []);
   } finally {

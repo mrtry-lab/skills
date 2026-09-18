@@ -61,7 +61,7 @@ Antigravity CLI では `--effort low|medium|high` で指定する。
 
 `<name>.md` と `<name>/AGENT.md` の両形式を受け付ける。
 
-**frontmatter は `name` と `description` の 2 つだけ。** それ以外のキーを書くと定義全体が読み込まれない。agy 1.1.11 で実測したところ、`model` / `effort` / `tools` はもちろん、未知のキーが 1 つあるだけで `agy agents` の一覧から消える。symlink 経由の配置は問題なく解決される。
+**frontmatter は `name` と `description` の 2 つだけ。** それ以外のキーを書くと定義全体が読み込まれない。agy 1.1.11 で実測したところ、`model` / `effort` / `tools` はもちろん、未知のキーが 1 つあるだけで `agy agents` の一覧から消える。1.2.6 でも同じで、`model:` を 1 行足した定義は一覧に出なかった。symlink 経由の配置は問題なく解決される。
 
 Claude Code の subagent 定義（`model:` や `tools:` を持つ）をそのまま置くと読み込まれないので、変換が要る。
 

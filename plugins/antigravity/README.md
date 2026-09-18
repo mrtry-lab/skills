@@ -156,6 +156,13 @@ agy 1.1.11 (macOS / Homebrew) に対して次を実機で確認している。
 
 `agy` の `status` フィールドは `SUCCESS` のように大文字で返るため、成否判定は大小文字を区別しない。
 
+### agy 1.2.6 で再確認したこと (2026-09-18)
+
+- 11 個のフラグはすべて残っている。`--mode` の取る値も変わっていない
+- `~/.gemini/config/agents/` に置いた定義は、frontmatter が `name` と `description` だけなら `agy agents` に出る。`model:` を 1 行足すと一覧から消える。**1.1.11 の観測がそのまま成り立つ**
+- **headless の既定タイムアウトが 5 分から 0 (無制限) に変わった。** companion は前から 5 分 / 30 分を明示していたので挙動は変わらないが、`--print-timeout` を渡さない呼び出しは今や止まらない
+- **agent や model API の失敗が構造化された。** stderr に `AGY_ERROR: {...}` を 1 行出して exit 3 で終わる。companion はこれを読んで結果の `error` に載せ、`UNAUTHENTICATED` はサインインの問題として分類する
+
 ## 制限
 
 `agy agents` はまれに応答しなくなる。
